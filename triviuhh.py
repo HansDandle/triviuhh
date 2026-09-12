@@ -14,6 +14,7 @@ import csv
 import json
 import os
 import random
+import re
 import socket
 import sys
 import time
@@ -162,6 +163,72 @@ HOUSE_LIES = [
     "AN UNREMARKABLE TUESDAY", "THE BEIGE AREA",
 ]
 
+
+# ── Pictionary words ──────────────────────────────────────────────────────────
+# Tiered so the host can dial difficulty from the lobby.
+
+DRAW_WORDS = {
+    'easy': [
+        "CAT", "DOG", "HOUSE", "TREE", "SUN", "MOON", "STAR", "FISH", "BOAT",
+        "CAR", "BIKE", "HAT", "SHOE", "BALL", "CAKE", "PIZZA", "APPLE",
+        "BANANA", "CHAIR", "TABLE", "DOOR", "KEY", "CLOCK", "CUP", "SPOON",
+        "BED", "BOOK", "PENCIL", "PHONE", "GLASSES", "UMBRELLA", "BALLOON",
+        "SNOWMAN", "FLOWER", "BUTTERFLY", "BIRD", "SNAKE", "SPIDER", "BEE",
+        "ELEPHANT", "GIRAFFE", "PENGUIN", "DUCK", "COW", "PIG", "HORSE",
+        "SHEEP", "MOUSE", "RABBIT", "BEAR", "LION", "MONKEY", "OWL", "FROG",
+        "TRAIN", "PLANE", "ROCKET", "BRIDGE", "CASTLE", "TENT", "LADDER",
+        "GUITAR", "DRUM", "PIANO", "CANDLE", "PRESENT", "CROWN", "SWORD",
+        "RAINBOW", "CLOUD", "MOUNTAIN", "ISLAND", "BEACH", "RIVER", "FIRE",
+        "EYE", "HAND", "FOOT", "NOSE", "SMILE", "HEART", "GHOST", "ROBOT",
+        "PIRATE", "WIZARD", "CLOWN", "ANGEL", "SANTA", "WITCH", "MERMAID",
+    ],
+    'medium': [
+        "LIGHTHOUSE", "WINDMILL", "TREEHOUSE", "SKATEBOARD", "HELICOPTER",
+        "SUBMARINE", "TRACTOR", "AMBULANCE", "FIRE TRUCK", "HOT AIR BALLOON",
+        "ROLLER COASTER", "FERRIS WHEEL", "TRAMPOLINE", "SWIMMING POOL",
+        "CAMPFIRE", "PICNIC", "BARBECUE", "BIRTHDAY PARTY", "WEDDING",
+        "HAIRCUT", "DENTIST", "TRAFFIC JAM", "SNOWBALL FIGHT", "SANDCASTLE",
+        "TUG OF WAR", "HIDE AND SEEK", "KARAOKE", "YOGA", "MARATHON",
+        "SCARECROW", "BEEHIVE", "ANTHILL", "COBWEB", "VOLCANO", "TORNADO",
+        "EARTHQUAKE", "WATERFALL", "DESERT", "JUNGLE", "IGLOO", "CACTUS",
+        "MUSHROOM", "PINEAPPLE", "WATERMELON", "POPCORN", "SPAGHETTI",
+        "PANCAKES", "ICE CREAM CONE", "HAMBURGER", "TACO", "SUSHI", "DONUT",
+        "TOASTER", "VACUUM CLEANER", "WASHING MACHINE", "MICROWAVE",
+        "TELESCOPE", "MICROSCOPE", "BINOCULARS", "TYPEWRITER", "JUKEBOX",
+        "OCTOPUS", "JELLYFISH", "SEAHORSE", "CRAB", "LOBSTER", "SHARK",
+        "WHALE", "DOLPHIN", "PEACOCK", "FLAMINGO", "HEDGEHOG", "SLOTH",
+        "KANGAROO", "CHAMELEON", "PORCUPINE", "WALRUS", "NARWHAL",
+        "MUMMY", "VAMPIRE", "WEREWOLF", "DRAGON", "UNICORN", "DINOSAUR",
+        "ASTRONAUT", "SCUBA DIVER", "FIREFIGHTER", "CHEF", "JUDGE", "NINJA",
+        "COWBOY", "KNIGHT", "VIKING", "DETECTIVE", "MAGICIAN", "LIFEGUARD",
+    ],
+    'hard': [
+        "AWKWARD SILENCE", "DEJA VU", "MIDLIFE CRISIS", "WRITERS BLOCK",
+        "CABIN FEVER", "BRAIN FREEZE", "SUGAR RUSH", "FOOD COMA",
+        "STAGE FRIGHT", "COLD FEET", "BUTTERFLIES IN STOMACH",
+        "WALK OF SHAME", "BACKSEAT DRIVER", "COUCH POTATO", "EARLY BIRD",
+        "NIGHT OWL", "SOCIAL BUTTERFLY", "BLACK SHEEP", "TEACHERS PET",
+        "PENNY PINCHER", "DRAMA QUEEN", "SMOOTH TALKER", "PARTY POOPER",
+        "SPOILER ALERT", "PLOT TWIST", "GROUP CHAT", "DOOM SCROLLING",
+        "AUTOCORRECT FAIL", "WRONG NUMBER", "BAD WIFI", "LOW BATTERY",
+        "SPAM EMAIL", "ONLINE SHOPPING", "IDENTITY THEFT", "TAX RETURN",
+        "JURY DUTY", "PARALLEL PARKING", "SPEED DATING", "BLIND DATE",
+        "FAMILY REUNION", "SURPRISE PARTY", "GROUP PHOTO", "SELFIE STICK",
+        "TIME TRAVEL", "GRAVITY", "EVOLUTION", "PHOTOSYNTHESIS",
+        "INFLATION", "GLOBAL WARMING", "RUSH HOUR", "JET LAG",
+        "SLEEP WALKING", "SNORING", "HICCUPS", "SNEEZE", "ITCHY SWEATER",
+        "STEPPING ON LEGO", "PAPER CUT", "BRAIN SURGERY", "ROCKET SCIENCE",
+        "NEEDLE IN A HAYSTACK", "ELEPHANT IN THE ROOM", "RAINING CATS AND DOGS",
+        "BREAK THE ICE", "SPILL THE BEANS", "COST AN ARM AND A LEG",
+        "PIECE OF CAKE", "UNDER THE WEATHER", "BITE THE BULLET",
+        "LET THE CAT OUT OF THE BAG", "BARKING UP THE WRONG TREE",
+        "BURNING THE MIDNIGHT OIL", "KILLING TWO BIRDS WITH ONE STONE",
+    ],
+}
+
+TEAM_NAMES  = ['Red', 'Blue']
+TEAM_COLORS = ['#f85149', '#58a6ff']
+
 # ── Game data classes ─────────────────────────────────────────────────────────
 
 class Question:
@@ -211,10 +278,12 @@ class Player:
         self.correct = 0   # points for guessing right (or writing a marked-correct lie)
         self.fooled  = 0   # points for fooling other players
         self.likecount = 0
+        self.drawpoints = 0   # points from the pictionary mode
+        self.team = None      # None = no team, else index into TEAM_NAMES
 
     @property
     def score(self):
-        return self.correct + self.fooled
+        return self.correct + self.fooled + self.drawpoints
 
     def __repr__(self):
         return f'{self.name} ({self.score}pt)'
@@ -223,19 +292,25 @@ class Player:
         self.correct = 0
         self.fooled  = 0
         self.likecount = 0
+        self.drawpoints = 0
+        # NB: team membership deliberately survives a reset so a group can
+        # play several games back to back without re-picking sides.
 
     def get_info(self):
         return {'name': self.name, 'score': self.score,
                 'correct': self.correct, 'fooled': self.fooled,
-                'likecount': self.likecount}
+                'likecount': self.likecount, 'drawpoints': self.drawpoints,
+                'team': self.team}
 
 
 # ── Game ──────────────────────────────────────────────────────────────────────
 
 class Game:
     def __init__(self):
-        self.states = ['pregame', 'lietome', 'lieselection', 'scoring', 'finalscoring']
+        self.states = ['pregame', 'lietome', 'lieselection', 'scoring',
+                       'drawing', 'drawreveal', 'finalscoring']
         self.state = 'pregame'
+        self.mode = 'trivia'            # 'trivia' | 'draw'
 
         self.clients = []
         self.viewers = []
@@ -253,11 +328,26 @@ class Game:
         self.questionsfilename = 'questions2.csv'
         self.t = time.time()
 
+        # Teams
+        self.teams_enabled = False
+        self.team_points = [0, 0]       # points awarded straight to a team
+
+        # Pictionary
+        self.draw_words = []            # shuffled queue for this game
+        self.draw_difficulty = 'medium'
+        self.cur_word = None
+        self.drawer_name = None
+        self.strokes = []               # [{s:[[x,y],..], c:colour, w:width}]
+        self.draw_result = None         # {'winner':str|None, 'word':str}
+        self.drawer_rotation = []       # names already given a turn this game
+
         # Timings (seconds)
         self.questionsperround = 15
         self.lietime   = 60
         self.choicetime = 30
         self.scoretime  = 20
+        self.drawtime   = 60
+        self.drawrevealtime = 15
 
     def time(self):
         self.t = time.time()
@@ -277,6 +367,10 @@ class Game:
         else:
             self.players[client] = Player(name)
             print(f'{name} joined')
+        # Someone arriving after the teams were drawn goes to the short side.
+        if self.teams_enabled and self.players[client].team is None:
+            rosters = self.team_rosters()
+            self.players[client].team = 0 if len(rosters[0]) <= len(rosters[1]) else 1
         return True
 
     def remove_player(self, client):
@@ -297,6 +391,173 @@ class Game:
 
     def get_player_by_name(self, name):
         return next((p for p in self.players.values() if p.name == name), None)
+
+    # -- Teams ---------------------------------------------------------------
+
+    def autosplit_teams(self):
+        """Deal connected players alternately onto the two teams."""
+        for i, p in enumerate(sorted(self.players.values(), key=lambda x: x.name)):
+            p.team = i % 2
+        print('Teams auto-split: ' + ', '.join(
+            '%s->%s' % (p.name, TEAM_NAMES[p.team]) for p in self.players.values()))
+
+    def clear_teams(self):
+        for p in self.players.values():
+            p.team = None
+        self.team_points = [0, 0]
+
+    def set_team(self, client, index):
+        """A player picks their own side from the lobby."""
+        if self.state != 'pregame' or client not in self.players:
+            return False
+        if index not in (0, 1):
+            return False
+        self.players[client].team = index
+        return True
+
+    def team_totals(self):
+        """Team score = directly awarded points + every member's own score."""
+        totals = list(self.team_points)
+        for p in self.players.values():
+            if p.team in (0, 1):
+                totals[p.team] += p.score
+        return totals
+
+    def team_rosters(self):
+        rosters = [[], []]
+        for p in sorted(self.players.values(), key=lambda x: x.name):
+            if p.team in (0, 1):
+                rosters[p.team].append(p.name)
+        return rosters
+
+    def teams_playable(self):
+        """Both sides need at least one player for team play to make sense."""
+        return all(len(r) > 0 for r in self.team_rosters())
+
+    # -- Pictionary ----------------------------------------------------------
+
+    def load_draw_words(self):
+        pool = list(DRAW_WORDS.get(self.draw_difficulty, DRAW_WORDS['medium']))
+        random.shuffle(pool)
+        self.draw_words = pool
+        print('Loaded %d %s drawing words' % (len(pool), self.draw_difficulty))
+
+    def pick_next_drawer(self):
+        """Round-robin over players, alternating sides when teams are on."""
+        names = sorted(p.name for p in self.players.values())
+        if not names:
+            return None
+        if self.teams_enabled and self.teams_playable():
+            # Whichever team drew last, the other team draws now.
+            last = self.get_player_by_name(self.drawer_name)
+            want = 1 - last.team if last and last.team in (0, 1) else 0
+            rosters = self.team_rosters()
+            pool = rosters[want] or rosters[1 - want]
+        else:
+            pool = names
+        # Prefer someone who has not had a turn yet this game.
+        fresh = [n for n in pool if n not in self.drawer_rotation]
+        if not fresh:
+            self.drawer_rotation = [n for n in self.drawer_rotation if n not in pool]
+            fresh = pool
+        choice = fresh[0]
+        self.drawer_rotation.append(choice)
+        return choice
+
+    def load_next_word(self):
+        self.time()
+        if not self.draw_words:
+            self.load_draw_words()
+        self.cur_word = self.draw_words.pop(0)
+        self.drawer_name = self.pick_next_drawer()
+        self.strokes = []
+        self.draw_result = None
+        self.roundcount += 1
+        print('Round %d: %s draws "%s"' % (self.roundcount, self.drawer_name, self.cur_word))
+
+    def add_stroke(self, client, payload):
+        """Accept and sanitise a stroke segment from the current drawer only."""
+        if self.state != 'drawing' or client not in self.players:
+            return False
+        if self.players[client].name != self.drawer_name:
+            return False
+        try:
+            seg = json.loads(payload)
+        except (ValueError, TypeError):
+            return False
+        if not isinstance(seg, dict):
+            return False
+        pts = seg.get('s')
+        if not isinstance(pts, list) or not pts:
+            return False
+        clean = []
+        for pt in pts[:200]:
+            if (isinstance(pt, list) and len(pt) == 2
+                    and all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                            for v in pt)):
+                clean.append([round(min(1.0, max(0.0, float(pt[0]))), 4),
+                              round(min(1.0, max(0.0, float(pt[1]))), 4)])
+        if not clean:
+            return False
+        if len(self.strokes) >= 4000:   # bound memory on a very long scribble
+            return False
+        colour = seg.get('c')
+        if not isinstance(colour, str) or not re.match(r'^#[0-9a-fA-F]{3,8}$', colour):
+            colour = '#161b22'
+        try:
+            width = max(1.0, min(40.0, float(seg.get('w', 4))))
+        except (ValueError, TypeError):
+            width = 4.0
+        self.strokes.append({'s': clean, 'c': colour, 'w': width})
+        return True
+
+    def clear_strokes(self, client):
+        if self.state != 'drawing':
+            return False
+        is_drawer = (client in self.players
+                     and self.players[client].name == self.drawer_name)
+        if not is_drawer and client not in self.viewers:
+            return False
+        self.strokes = []
+        return True
+
+    def undo_stroke(self, client):
+        if self.state != 'drawing' or client not in self.players:
+            return False
+        if self.players[client].name != self.drawer_name:
+            return False
+        if self.strokes:
+            self.strokes.pop()
+        return True
+
+    def award_draw(self, target):
+        """Host awards the round. target: T0 | T1 | player name | NONE."""
+        if self.state != 'drawing':
+            return False
+        drawer = self.get_player_by_name(self.drawer_name)
+        winner = None
+        if target == 'NONE':
+            pass
+        elif target in ('T0', 'T1') and self.teams_enabled:
+            idx = int(target[1])
+            self.team_points[idx] += 1
+            winner = TEAM_NAMES[idx]
+            print('Awarded point to team ' + winner)
+        else:
+            guesser = self.get_player_by_name(target)
+            if not guesser:
+                return False
+            guesser.drawpoints += 1
+            winner = guesser.name
+            # The drawer shares the credit for getting the word across.
+            if drawer and drawer.name != guesser.name:
+                drawer.drawpoints += 1
+            print('Awarded point to %s (and drawer %s)' % (winner, self.drawer_name))
+        self.draw_result = {'winner': winner, 'word': self.cur_word,
+                            'drawer': self.drawer_name}
+        self.state = 'drawreveal'
+        self.time()
+        return True
 
     # ── Questions ─────────────────────────────────────────────────────────────
 
@@ -355,6 +616,13 @@ class Game:
         for p in self.players.values():
             p.reset()
         self.roundcount = 0
+        self.team_points = [0, 0]
+        self.draw_words = []
+        self.cur_word = None
+        self.drawer_name = None
+        self.strokes = []
+        self.draw_result = None
+        self.drawer_rotation = []
 
     # ── Scoring ───────────────────────────────────────────────────────────────
 
@@ -410,7 +678,12 @@ class Game:
 
     # ── Game state ────────────────────────────────────────────────────────────
 
-    def get_gamestate(self):
+    def get_gamestate(self, show_word=False):
+        """Build the broadcast payload.
+
+        show_word gates the pictionary word: only the drawer and the host
+        screen get it while drawing, or everyone once the round is revealed.
+        """
         q = self.cur_question
         gs = {
             'state':         self.state,
@@ -422,17 +695,36 @@ class Game:
             'house_lie':     q.lies.get('The House', '') if q else '',
             'currentlie':    self.currentlie,
             'phase_started': self.t,
-            'phase_duration': {
-                'pregame':      0,
-                'lietome':      self.lietime,
-                'lieselection': self.choicetime,
-                'scoring':      self.scoretime,
-                'finalscoring': self.scoretime * 2,
-            }.get(self.state, 0),
             'round':        self.roundcount,
             'total_rounds': self.questionsperround,
             'paused':       self.paused,
+
+            # Mode + teams
+            'mode':           self.mode,
+            'teams_enabled':  self.teams_enabled,
+            'team_names':     TEAM_NAMES,
+            'team_colors':    TEAM_COLORS,
+            'team_totals':    self.team_totals(),
+            'team_rosters':   self.team_rosters(),
+
+            # Pictionary
+            'drawer':          self.drawer_name,
+            'draw_difficulty': self.draw_difficulty,
+            'draw_time':       self.drawtime,
+            'draw_reveal_time': self.drawrevealtime,
+            'word':            (self.cur_word or '') if show_word else '',
+            'strokes':         self.strokes if self.state in ('drawing', 'drawreveal') else [],
+            'draw_result':     self.draw_result,
         }
+        gs['phase_duration'] = {
+            'pregame':      0,
+            'lietome':      self.lietime,
+            'lieselection': self.choicetime,
+            'scoring':      self.scoretime,
+            'drawing':      self.drawtime,
+            'drawreveal':   self.drawrevealtime,
+            'finalscoring': self.scoretime * 2,
+        }.get(self.state, 0)
         for p in sorted(self.players.values(), key=lambda x: (-x.score, x.name)):
             pi = p.get_info()
             if q:
@@ -449,8 +741,32 @@ class Game:
     def _handle_pregame(self):
         if self.forcestart:
             self.forcestart = False
-            self.load_next_question()
-            self.state = 'lietome'
+            if self.mode == 'draw':
+                self.load_next_word()
+                self.state = 'drawing'
+            else:
+                self.load_next_question()
+                self.state = 'lietome'
+            return 'all'
+
+    def _handle_drawing(self):
+        # The host normally ends this phase by awarding the point; the timer
+        # is the backstop for when nobody gets it.
+        if (time.time() - self.t) >= self.drawtime:
+            self.draw_result = {'winner': None, 'word': self.cur_word,
+                                'drawer': self.drawer_name}
+            self.state = 'drawreveal'
+            self.time()
+            return 'all'
+
+    def _handle_drawreveal(self):
+        if (time.time() - self.t) >= self.drawrevealtime:
+            if self.roundcount >= self.questionsperround:
+                self.state = 'finalscoring'
+            else:
+                self.forcestart = True
+                self.state = 'pregame'
+            self.time()
             return 'all'
 
     def _handle_lietome(self):
@@ -496,11 +812,44 @@ game = Game()
 # ── WebSocket broadcast ───────────────────────────────────────────────────────
 
 async def update_view(recipients='all'):
-    data = json.dumps(game.get_gamestate())
-    targets = list(game.viewers)
+    # Two payloads: one that contains the pictionary word and one that does
+    # not. The word goes to the host screen and to whoever is drawing; every
+    # other phone gets a blanked copy so the answer cannot be read out of the
+    # websocket traffic. Once the round is revealed, everyone sees it.
+    reveal_all = game.state != 'drawing'
+    open_data   = json.dumps(game.get_gamestate(show_word=True))
+    closed_data = open_data if reveal_all else json.dumps(game.get_gamestate(show_word=False))
+
+    targets = [(ws, open_data) for ws in game.viewers]
     if recipients == 'all':
-        targets += list(game.players.keys())
-    for ws in targets:
+        for ws, player in game.players.items():
+            is_drawer = (game.state == 'drawing'
+                         and player.name == game.drawer_name)
+            targets.append((ws, open_data if is_drawer else closed_data))
+
+    for ws, data in targets:
+        try:
+            await ws.send_str(data)
+        except Exception:
+            pass
+
+
+async def broadcast_stroke(seg, sender):
+    """Relay one drawing segment to every screen except the drawer's own."""
+    data = json.dumps({'type': 'stroke', 'seg': seg})
+    for ws in list(game.viewers) + list(game.players.keys()):
+        if ws is sender:
+            continue
+        try:
+            await ws.send_str(data)
+        except Exception:
+            pass
+
+
+async def broadcast_canvas():
+    """Tell every screen to repaint from scratch (clear / undo)."""
+    data = json.dumps({'type': 'canvas', 'strokes': game.strokes})
+    for ws in list(game.viewers) + list(game.players.keys()):
         try:
             await ws.send_str(data)
         except Exception:
@@ -539,7 +888,8 @@ async def ws_handler(request):
                     if game.add_player(ws, parameter):
                         # Push state to the new player directly so they don't
                         # have to wait for the next broadcast event
-                        await ws.send_str(json.dumps(game.get_gamestate()))
+                        await ws.send_str(json.dumps(
+                            game.get_gamestate(show_word=game.state != 'drawing')))
                         update = 'viewers'
 
                 elif command == 'forcestart':
@@ -613,6 +963,78 @@ async def ws_handler(request):
                             # lier gets no credit — they submitted it as a lie, not a guess
                             update = 'all'
 
+                elif command == 'setmode':
+                    if game.state == 'pregame' and ws in game.viewers:
+                        if parameter in ('trivia', 'draw'):
+                            game.mode = parameter
+                            if parameter == 'draw' and not game.draw_words:
+                                game.load_draw_words()
+                            print('Mode set to ' + parameter)
+                            update = 'all'
+
+                elif command == 'setteams':
+                    if game.state == 'pregame' and ws in game.viewers:
+                        if parameter == 'on':
+                            game.teams_enabled = True
+                            if not game.teams_playable():
+                                game.autosplit_teams()
+                            update = 'all'
+                        elif parameter == 'off':
+                            game.teams_enabled = False
+                            game.clear_teams()
+                            update = 'all'
+                        elif parameter == 'shuffle':
+                            game.autosplit_teams()
+                            update = 'all'
+
+                elif command == 'jointeam':
+                    try:
+                        if game.set_team(ws, int(parameter)):
+                            update = 'all'
+                    except ValueError:
+                        pass
+
+                elif command == 'setdrawtime':
+                    if game.state == 'pregame' and ws in game.viewers:
+                        try:
+                            game.drawtime = max(15, min(300, int(parameter)))
+                            print(f'Draw time set to {game.drawtime}s')
+                            update = 'all'
+                        except ValueError:
+                            pass
+
+                elif command == 'setrevealtime':
+                    if game.state == 'pregame' and ws in game.viewers:
+                        try:
+                            game.drawrevealtime = max(3, min(60, int(parameter)))
+                            print(f'Reveal time set to {game.drawrevealtime}s')
+                            update = 'all'
+                        except ValueError:
+                            pass
+
+                elif command == 'setdifficulty':
+                    if game.state == 'pregame' and ws in game.viewers:
+                        if parameter in DRAW_WORDS:
+                            game.draw_difficulty = parameter
+                            game.load_draw_words()
+                            update = 'all'
+
+                elif command == 'stroke':
+                    if game.add_stroke(ws, parameter):
+                        await broadcast_stroke(game.strokes[-1], ws)
+
+                elif command == 'clearcanvas':
+                    if game.clear_strokes(ws):
+                        await broadcast_canvas()
+
+                elif command == 'undostroke':
+                    if game.undo_stroke(ws):
+                        await broadcast_canvas()
+
+                elif command == 'award':
+                    if ws in game.viewers and game.award_draw(parameter):
+                        update = 'all'
+
                 elif command == 'advancestate':
                     if game.state == 'pregame':
                         game.forcestart = True
@@ -626,6 +1048,18 @@ async def ws_handler(request):
                         game.time()
                         update = 'all'
                     elif game.state == 'scoring':
+                        if game.roundcount >= game.questionsperround:
+                            game.state = 'finalscoring'
+                        else:
+                            game.forcestart = True
+                            game.state = 'pregame'
+                        game.time()
+                        update = 'all'
+                    elif game.state == 'drawing':
+                        # Skipping a drawing round scores it for nobody.
+                        game.award_draw('NONE')
+                        update = 'all'
+                    elif game.state == 'drawreveal':
                         if game.roundcount >= game.questionsperround:
                             game.state = 'finalscoring'
                         else:

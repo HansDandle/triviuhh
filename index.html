@@ -117,6 +117,41 @@ a[data-role="button"][href="/host.html"] {
   box-shadow: 0 3px 14px rgba(31,95,203,0.4) !important;
 }
 
+/* ---- Teams (lobby) ---- */
+.team-pick      { display: flex; gap: 10px; margin: 14px 0 4px; }
+.team-btn       { flex: 1; border: 2px solid var(--border); border-radius: 12px; padding: 14px 8px;
+                  background: #1a1a24; color: #cfd3dc; font-weight: 800; font-size: 1.05rem;
+                  font-family: var(--font); cursor: pointer; letter-spacing: .5px; }
+.team-btn.on    { color: #06131f; }
+.team-mine      { font-size: .9rem; color: #9aa0aa; margin-top: 6px; }
+
+/* ---- Pictionary ---- */
+#drawdiv        { background: var(--surface) !important; margin: 14px !important; padding: 14px !important;
+                  border-radius: var(--radius) !important; border: 1px solid var(--border) !important; }
+.draw-word-big  { font-size: 1.9rem; font-weight: 900; color: #ffd866; text-align: center;
+                  line-height: 1.2; word-break: break-word; margin: 2px 0 4px; }
+.draw-sub       { text-align: center; color: #9aa0aa; font-size: .85rem; margin-bottom: 8px; }
+.pcanvas-wrap   { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #f6f8fa;
+                  border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.pcanvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none;
+                  display: block; }
+.pcanvas-hint   { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                  color: #8b949e; font-size: .95rem; text-align: center; padding: 16px; pointer-events: none; }
+.draw-tools     { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap;
+                  justify-content: center; }
+.swatch         { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #30363d; cursor: pointer;
+                  padding: 0; flex-shrink: 0; }
+.swatch.on      { border-color: #ffd866; transform: scale(1.12); }
+.size-btn       { width: 40px; height: 34px; border-radius: 8px; border: 2px solid #30363d; background: #1a1a24;
+                  color: #cfd3dc; font-weight: 800; cursor: pointer; font-family: var(--font); }
+.size-btn.on    { border-color: #ffd866; color: #ffd866; }
+.tool-btn       { border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; cursor: pointer;
+                  font-family: var(--font); background: #30363d; color: #e6edf3; }
+.tool-btn.danger { background: #7d2b28; color: #fff; }
+.shout-box      { text-align: center; padding: 6px 0 2px; }
+.shout-big      { font-size: 1.5rem; font-weight: 900; color: #ffd866; }
+.shout-sub      { color: #9aa0aa; font-size: .95rem; margin-top: 4px; }
+
 /* ---- Text inputs ---- */
 .ui-input-text, .ui-input-text.ui-body-inherit {
   background: transparent !important;
@@ -322,23 +357,54 @@ function connect() {
 			document.getElementById("questionh").innerHTML = jsonobj ? jsonobj.question : "Enter your lie!";
 			return;
 		}
+		var parsed;
 		try{
-			jsonobj = JSON.parse(received_msg);
-			console.log('JSON object received:'+jsonobj);
+			parsed = JSON.parse(received_msg);
 		}
 		catch(e){
 			console.log('Failed to parse json object or other error'+e);
 			console.log(received_msg);
 			return ;
 		}
+		// Live drawing traffic carries no game state — paint it and stop, or
+		// the rest of this handler would try to redraw the whole page.
+		if (parsed.type === 'stroke') { drawStrokes.push(parsed.seg); paintSegment(parsed.seg); return; }
+		if (parsed.type === 'canvas') { drawStrokes = parsed.strokes || []; repaintCanvas(); return; }
+		jsonobj = parsed;
 		var syncedRemaining = Math.max(1, Math.round(jsonobj.phase_duration - (Date.now()/1000 - jsonobj.phase_started)));
 		var output = document.getElementById("viewerdivbody");
 		output.innerHTML = ''; //clear body
 		if (jsonobj.state == 'pregame' && !viewer && loginname) {
+			var modeLine = jsonobj.mode === 'draw'
+				? '<p style="font-size:1.05rem;margin:10px;color:#ffd866;">🎨 Pictionary — you may be asked to draw!</p>'
+				: '<p style="font-size:1.05rem;margin:10px;color:#c4b5fd;">🤥 Trivia — get ready to lie.</p>';
+			var teamHTML = '';
+			if (jsonobj.teams_enabled) {
+				var myTeam = null;
+				for (var ti = 0; ti < jsonobj.players.length; ti++) {
+					if (jsonobj.players[ti].name === loginname) { myTeam = jsonobj.players[ti].team; }
+				}
+				teamHTML = '<p style="font-size:.95rem;color:#9aa0aa;margin:14px 10px 0;">Tap to switch sides</p>' +
+					'<div class="team-pick">' +
+					jsonobj.team_names.map(function(nm, i) {
+						var on = (myTeam === i);
+						return '<button class="team-btn' + (on ? ' on' : '') + '"' +
+							' style="' + (on ? 'background:' + jsonobj.team_colors[i] + ';border-color:' + jsonobj.team_colors[i]
+							                : 'border-color:' + jsonobj.team_colors[i] + ';color:' + jsonobj.team_colors[i]) + '"' +
+							' onclick="jointeam(' + i + ')">' + escapeHTML(nm) + '</button>';
+					}).join('') + '</div>' +
+					'<div class="team-mine">' + jsonobj.team_names.map(function(nm, i) {
+						return escapeHTML(nm) + ': ' + (jsonobj.team_rosters[i].length
+							? escapeHTML(jsonobj.team_rosters[i].join(', ')) : '—');
+					}).join('<br>') + '</div>';
+			}
 			document.getElementById('logindiv').innerHTML =
-				'<h1 style="margin:20px 10px">Hi, ' + loginname + '! 👋</h1>' +
-				'<p style="font-size:1.2rem;margin:10px;">Waiting for the host to start the game…</p>' +
-				'<p style="font-size:1rem;color:#888;margin:10px;">' + jsonobj.players.length + ' player' + (jsonobj.players.length !== 1 ? 's' : '') + ' ready</p>';
+				'<h1 style="margin:20px 10px">Hi, ' + escapeHTML(loginname) + '! 👋</h1>' +
+				modeLine +
+				'<p style="font-size:1.1rem;margin:10px;">Waiting for the host to start…</p>' +
+				'<p style="font-size:1rem;color:#888;margin:10px;">' + jsonobj.players.length + ' player' + (jsonobj.players.length !== 1 ? 's' : '') + ' ready</p>' +
+				teamHTML;
+			showonly('#logindiv');
 		}
 		if (jsonobj.state == 'pregame' && viewer){
 			document.getElementById("viewerdivhead").innerHTML = '<table width="100%" style="margin: 10px;"> <tr>  <td><img src="qrcode.png" alt = "QR code"> </td> <td> Waiting for players: '+
@@ -460,6 +526,16 @@ function connect() {
 			document.getElementById("viewerdivhead").innerHTML = jsonobj.question;
 			document.getElementById("viewerdivbody").innerHTML = revealHTML;
 		};
+		if (jsonobj.state == 'drawing'){
+			startTimer(syncedRemaining);
+			renderDrawPhase(jsonobj);
+			return;
+		}
+		if (jsonobj.state == 'drawreveal'){
+			startTimer(syncedRemaining);
+			renderDrawReveal(jsonobj);
+			return;
+		}
 		if (jsonobj.state == "finalscoring") {
 			startTimer(syncedRemaining);
 			//var pre = document.createElement("h1");
@@ -773,8 +849,267 @@ function like(me){
 
 }
 
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function escapeHTML(str){
+	return String(str == null ? '' : str)
+		.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+		.replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function jointeam(i){
+	if (connection && connection.readyState === 1) connection.send('jointeam:' + i);
+}
+
+// ── Pictionary: shared canvas ─────────────────────────────────────────────
+// Strokes travel as points normalised to 0..1 so every screen, whatever its
+// size, reproduces the same picture. The canvas element itself is never
+// rebuilt during a round — only the panels above and below it — so the
+// drawing survives every game-state broadcast.
+
+var drawStrokes   = [];
+var pcanvasEl     = null;
+var pctx          = null;
+var amDrawer      = false;
+var penColor      = '#161b22';
+var penWidth      = 7;
+var drawUIKey     = '';
+var pendingPts    = [];
+var flushTimer    = null;
+var strokeActive  = false;
+var listenersBound = false;
+
+var PEN_COLORS = ['#161b22','#d92d20','#1f6feb','#2da44e','#f0883e','#8250df','#f6f8fa'];
+var PEN_SIZES  = [['S',3],['M',7],['L',16]];
+
+function getPCanvas(){
+	if (!pcanvasEl){
+		pcanvasEl = document.getElementById('pcanvas');
+		if (pcanvasEl) pctx = pcanvasEl.getContext('2d');
+	}
+	return pcanvasEl;
+}
+
+function sizePCanvas(){
+	var c = getPCanvas();
+	if (!c) return;
+	var r = c.getBoundingClientRect();
+	if (r.width < 1) return;
+	var dpr = window.devicePixelRatio || 1;
+	var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+	if (c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+}
+
+function paintSegment(seg){
+	var c = getPCanvas();
+	if (!c || !pctx || !seg || !seg.s || !seg.s.length) return;
+	pctx.strokeStyle = seg.c || '#161b22';
+	pctx.lineWidth   = Math.max(1, (seg.w || 4) * (window.devicePixelRatio || 1));
+	pctx.lineCap     = 'round';
+	pctx.lineJoin    = 'round';
+	pctx.beginPath();
+	pctx.moveTo(seg.s[0][0] * c.width, seg.s[0][1] * c.height);
+	if (seg.s.length === 1){
+		pctx.lineTo(seg.s[0][0] * c.width + 0.01, seg.s[0][1] * c.height);
+	} else {
+		for (var i = 1; i < seg.s.length; i++){
+			pctx.lineTo(seg.s[i][0] * c.width, seg.s[i][1] * c.height);
+		}
+	}
+	pctx.stroke();
+	var hint = document.getElementById('pcanvashint');
+	if (hint) hint.style.display = 'none';
+}
+
+function repaintCanvas(){
+	var c = getPCanvas();
+	if (!c || !pctx) return;
+	pctx.clearRect(0, 0, c.width, c.height);
+	for (var i = 0; i < drawStrokes.length; i++) paintSegment(drawStrokes[i]);
+	var hint = document.getElementById('pcanvashint');
+	if (hint) hint.style.display = drawStrokes.length ? 'none' : 'flex';
+}
+
+window.addEventListener('resize', function(){
+	if (!document.getElementById('pcanvas')) return;
+	sizePCanvas();
+	repaintCanvas();
+});
+
+// ── Pictionary: drawer input ──────────────────────────────────────────────
+
+function canvasPoint(ev){
+	var c = getPCanvas();
+	var r = c.getBoundingClientRect();
+	var x = (ev.clientX - r.left) / r.width;
+	var y = (ev.clientY - r.top)  / r.height;
+	return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+}
+
+function flushPoints(){
+	if (pendingPts.length < 1) return;
+	var seg = { s: pendingPts.slice(), c: penColor, w: penWidth };
+	if (connection && connection.readyState === 1){
+		connection.send('stroke:' + JSON.stringify(seg));
+	}
+	drawStrokes.push(seg);
+	// Keep the last point so the next batch joins up seamlessly.
+	pendingPts = pendingPts.length ? [pendingPts[pendingPts.length - 1]] : [];
+}
+
+function bindCanvasListeners(){
+	var c = getPCanvas();
+	if (!c || listenersBound) return;
+	listenersBound = true;
+
+	c.addEventListener('pointerdown', function(ev){
+		if (!amDrawer) return;
+		ev.preventDefault();
+		strokeActive = true;
+		try { c.setPointerCapture(ev.pointerId); } catch(e) {}
+		pendingPts = [canvasPoint(ev)];
+		paintSegment({ s: pendingPts, c: penColor, w: penWidth });
+		if (!flushTimer) flushTimer = setInterval(function(){ if (strokeActive) flushPoints(); }, 70);
+	});
+
+	c.addEventListener('pointermove', function(ev){
+		if (!amDrawer || !strokeActive) return;
+		ev.preventDefault();
+		var pt = canvasPoint(ev);
+		var prev = pendingPts[pendingPts.length - 1];
+		if (prev) paintSegment({ s: [prev, pt], c: penColor, w: penWidth });
+		pendingPts.push(pt);
+		if (pendingPts.length > 60) flushPoints();
+	});
+
+	function endStroke(ev){
+		if (!amDrawer || !strokeActive) return;
+		strokeActive = false;
+		flushPoints();
+		pendingPts = [];
+		if (flushTimer){ clearInterval(flushTimer); flushTimer = null; }
+	}
+	c.addEventListener('pointerup', endStroke);
+	c.addEventListener('pointercancel', endStroke);
+	c.addEventListener('pointerleave', endStroke);
+}
+
+function setPen(color){
+	penColor = color;
+	renderDrawTools();
+}
+function setPenSize(w){
+	penWidth = w;
+	renderDrawTools();
+}
+function clearMyCanvas(){
+	if (!amDrawer) return;
+	drawStrokes = [];
+	repaintCanvas();
+	if (connection && connection.readyState === 1) connection.send('clearcanvas:1');
+}
+function undoMyStroke(){
+	if (!amDrawer) return;
+	drawStrokes.pop();
+	repaintCanvas();
+	if (connection && connection.readyState === 1) connection.send('undostroke:1');
+}
+
+function renderDrawTools(){
+	if (!amDrawer){ document.getElementById('drawtools').innerHTML = ''; return; }
+	var swatches = PEN_COLORS.map(function(col){
+		var isEraser = (col === '#f6f8fa');
+		return '<button class="swatch' + (penColor === col ? ' on' : '') + '"' +
+			' style="background:' + col + '"' +
+			' title="' + (isEraser ? 'Eraser' : 'Colour') + '"' +
+			' onclick="setPen(\'' + col + '\')"></button>';
+	}).join('');
+	var sizes = PEN_SIZES.map(function(sz){
+		return '<button class="size-btn' + (penWidth === sz[1] ? ' on' : '') + '"' +
+			' onclick="setPenSize(' + sz[1] + ')">' + sz[0] + '</button>';
+	}).join('');
+	document.getElementById('drawtools').innerHTML =
+		'<div class="draw-tools">' + swatches + '</div>' +
+		'<div class="draw-tools">' + sizes +
+			'<button class="tool-btn" onclick="undoMyStroke()">↩ Undo</button>' +
+			'<button class="tool-btn danger" onclick="clearMyCanvas()">🗑 Clear</button>' +
+		'</div>';
+}
+
+// ── Pictionary: phase rendering ───────────────────────────────────────────
+
+function renderDrawPhase(g){
+	showonly('#drawdiv');
+	sizePCanvas();
+	bindCanvasListeners();
+
+	var wasDrawer = amDrawer;
+	amDrawer = (!viewer && loginname && g.drawer === loginname);
+
+	// Rebuild the panels only when the round or the role actually changes,
+	// so an unrelated broadcast never wipes the picture in progress.
+	var key = g.round + '|' + g.drawer + '|' + (amDrawer ? 'me' : 'them');
+	if (key !== drawUIKey){
+		drawUIKey = key;
+		drawStrokes = g.strokes || [];
+		var top;
+		if (amDrawer){
+			top = '<div class="draw-sub">Your word — draw it, don\'t write it!</div>' +
+				'<div class="draw-word-big">' + escapeHTML(g.word) + '</div>';
+		} else {
+			var teamNote = '';
+			if (g.teams_enabled){
+				var dt = null;
+				for (var i = 0; i < g.players.length; i++){
+					if (g.players[i].name === g.drawer) dt = g.players[i].team;
+				}
+				if (dt != null){
+					teamNote = '<div class="shout-sub">drawing for ' +
+						'<b style="color:' + g.team_colors[dt] + '">' +
+						escapeHTML(g.team_names[dt]) + '</b></div>';
+				}
+			}
+			top = '<div class="shout-box">' +
+				'<div class="shout-big">' + escapeHTML(g.drawer) + ' is drawing</div>' +
+				'<div class="shout-sub">📣 Shout your guesses out loud!</div>' +
+				teamNote + '</div>';
+		}
+		document.getElementById('drawtop').innerHTML = top;
+		var hint = document.getElementById('pcanvashint');
+		if (hint){
+			hint.textContent = amDrawer ? 'Draw here with your finger' : 'Watch the big screen…';
+		}
+		renderDrawTools();
+		repaintCanvas();
+	} else if (wasDrawer !== amDrawer){
+		renderDrawTools();
+	}
+}
+
+function renderDrawReveal(g){
+	showonly('#drawdiv');
+	drawUIKey = '';   // force a fresh rebuild when the next round starts
+	amDrawer = false;
+	var r = g.draw_result || {};
+	var line = r.winner
+		? '<div class="shout-big" style="color:#3fb950">' + escapeHTML(r.winner) + ' got it! +1</div>'
+		: '<div class="shout-big" style="color:#f85149">Nobody got it 😬</div>';
+	document.getElementById('drawtop').innerHTML =
+		'<div class="shout-box">' +
+			'<div class="draw-sub">The word was</div>' +
+			'<div class="draw-word-big">' + escapeHTML(r.word || g.word) + '</div>' +
+			line +
+			'<div class="shout-sub">drawn by ' + escapeHTML(r.drawer || g.drawer) + '</div>' +
+		'</div>';
+	document.getElementById('drawtools').innerHTML = '';
+	drawStrokes = g.strokes || [];
+	sizePCanvas();
+	repaintCanvas();
+}
+
 function showonly(divtoshow){
-	var divs = ['#enterliediv','#selectliediv','#logindiv','#viewerdiv'];
+	var divs = ['#enterliediv','#selectliediv','#logindiv','#viewerdiv','#drawdiv'];
 	for (var d =0; d < divs.length; d++){
 		if (divtoshow == divs[d]){
 			$(divs[d]).slideDown("slow");
@@ -857,6 +1192,15 @@ function updateTimerDisplay() {
 
 	<div id="selectliediv">
 		<h1 id = 'selectlieh'>Which one is the real answer?</h1>
+	</div>
+
+	<div id="drawdiv">
+		<div id="drawtop"></div>
+		<div class="pcanvas-wrap">
+			<canvas id="pcanvas"></canvas>
+			<div class="pcanvas-hint" id="pcanvashint"></div>
+		</div>
+		<div id="drawtools"></div>
 	</div>
 
 	<div id="viewerdiv">
