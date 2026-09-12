@@ -344,6 +344,7 @@ function connect() {
 			connection.send('loginname:' + loginname);
 			console.log('Re-sent loginname after reconnect:', loginname);
 		}
+		flushSendQueue();
 	};
 	connection.onmessage = function (evt) {
 		received_msg = evt.data;
@@ -648,7 +649,7 @@ function login(){
 	loginname = $("#loginname").val();
 	loginname = loginname.trim();
 	localStorage.setItem('triviuhh_name', loginname); // persist for auto-rejoin
-	connection.send("loginname:"+loginname);
+	safeSend("loginname:"+loginname);
 	console.log("Logged in as:" + loginname);
 	document.getElementById('pageheader').firstElementChild.innerHTML= loginname +" @ "+gameaddress;
 
@@ -665,11 +666,11 @@ function login(){
 
 function scream(){
 	$("#logindiv").append("<b>"+randomcase("Scream")+"</b> ").trigger('create');
-	connection.send("scream:" + randomcase("scream"));
+	safeSend("scream:" + randomcase("scream"));
 }
 
 function view(){
-	connection.send("view:None");
+	safeSend("view:None");
 	console.log("Logged in as:" + loginname);
 	$("#logindiv").hide();
 	$("#viewerdiv").show();
@@ -678,7 +679,7 @@ function view(){
 }
 
 function forcestart(){
-	connection.send("forcestart:"+loginname);
+	safeSend("forcestart:"+loginname);
 	console.log("Forced start:" + loginname);
 }
 
@@ -704,7 +705,7 @@ function lie(){
 	if (mylie == jsonobj.answer || isTooClose(mylie, jsonobj.answer)){
 		$("#mylie").val("").attr("placeholder", "Too close to the real answer – try something else!");
 	}else{
-		connection.send("lie:"+mylie);
+		safeSend("lie:"+mylie);
 		$("#mylie").hide();
 		$("#liebtn").hide();
 		$("#randomliebtn").hide();
@@ -832,7 +833,7 @@ function selectlie(me){
 		return;
 	}
 	console.log("Selected lie:",me);
-	connection.send("choice:"+me);
+	safeSend("choice:"+me);
 	document.getElementById("selectliediv").innerHTML =
 		'<h1 style="margin:20px 10px">✅ Answer submitted!</h1>' +
 		'<p style="font-size:1.2rem;margin:20px 10px;">Watch the TV for the reveal…</p>';
@@ -844,13 +845,43 @@ function like(me){
 		return;
 	}
 	console.log("liked:"+me);
-	connection.send('like:'+me);
+	safeSend('like:'+me);
 	document.getElementById("selectliediv").innerHTML = '<h1>Waiting for the others…</h1>' ;
 
 }
 
 
 // ── Helpers ───────────────────────────────────────────────────────────────
+
+// A tap can land before the socket is open, or while it is reconnecting
+// after the phone woke up. Sending then throws and the message is lost
+// silently — which on a phone means a submitted lie or vote just vanishes.
+// Queue anything that cannot go out yet and flush it once we are connected.
+
+var sendQueue = [];
+
+function safeSend(msg){
+	if (connection && connection.readyState === 1){
+		try { connection.send(msg); return true; }
+		catch(e){ console.log('send failed, queueing: ' + e); }
+	}
+	// Stale strokes are worse than no strokes, so those are dropped.
+	if (msg.indexOf('stroke:') === 0) return false;
+	if (sendQueue.length < 40) sendQueue.push(msg);
+	console.log('queued until connected: ' + msg);
+	return false;
+}
+
+function flushSendQueue(){
+	if (!connection || connection.readyState !== 1) return;
+	var q = sendQueue;
+	sendQueue = [];
+	for (var i = 0; i < q.length; i++){
+		try { connection.send(q[i]); }
+		catch(e){ console.log('flush failed: ' + e); }
+	}
+	if (q.length) console.log('flushed ' + q.length + ' queued message(s)');
+}
 
 function escapeHTML(str){
 	return String(str == null ? '' : str)
@@ -859,7 +890,7 @@ function escapeHTML(str){
 }
 
 function jointeam(i){
-	if (connection && connection.readyState === 1) connection.send('jointeam:' + i);
+	safeSend('jointeam:' + i);
 }
 
 // ── Pictionary: shared canvas ─────────────────────────────────────────────
@@ -951,7 +982,7 @@ function flushPoints(){
 	if (pendingPts.length < 1) return;
 	var seg = { s: pendingPts.slice(), c: penColor, w: penWidth };
 	if (connection && connection.readyState === 1){
-		connection.send('stroke:' + JSON.stringify(seg));
+		safeSend('stroke:' + JSON.stringify(seg));
 	}
 	drawStrokes.push(seg);
 	// Keep the last point so the next batch joins up seamlessly.
@@ -1007,13 +1038,13 @@ function clearMyCanvas(){
 	if (!amDrawer) return;
 	drawStrokes = [];
 	repaintCanvas();
-	if (connection && connection.readyState === 1) connection.send('clearcanvas:1');
+	safeSend('clearcanvas:1');
 }
 function undoMyStroke(){
 	if (!amDrawer) return;
 	drawStrokes.pop();
 	repaintCanvas();
-	if (connection && connection.readyState === 1) connection.send('undostroke:1');
+	safeSend('undostroke:1');
 }
 
 function renderDrawTools(){
@@ -1131,7 +1162,7 @@ function showquestion(q){
 
 function advancestate(){
 	if (viewer) {
-		connection.send('advancestate:0');
+		safeSend('advancestate:0');
 		console.log("Forcing state advance");
 	}
 }
