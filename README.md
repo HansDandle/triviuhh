@@ -65,9 +65,11 @@ so a group can play several rounds without picking sides again.
    **⏹ End Game** to reset to the lobby.
 6. **In trivia**, during the reveal use **✔ Accept as correct** on any lie card to
    retroactively award points if a player's answer was technically right.
-7. **In pictionary**, the drawing fills the screen and the word is shown to you only.
-   When someone shouts the right answer, tap **Red got it** / **Blue got it** (or the
-   player's name in solo mode). **Nobody — reveal it** ends the round with no score.
+7. **In pictionary**, the host screen shows the drawing and who is drawing, and
+   deliberately **never shows the word** — it is usually a TV the whole room is
+   watching, so anything on it is visible to the guessers. Scoring happens on the
+   phones of the people who can legitimately see the word. Use **⏭ Skip** if a round
+   needs ending from the TV.
 
 ---
 
@@ -87,11 +89,17 @@ All answers are normalised to uppercase ASCII. The server fuzzy-matches submitte
 
 | Event | Points |
 |---|---|
-| Host awards the round (teams on) | +1 to that team |
-| Host awards the round (solo) | +1 to the guesser **and** +1 to the drawer |
-| Timer runs out, or host picks *Nobody* | no points |
+| The guessing team gets it (teams on) | +1 to that team |
+| Someone gets it (solo) | +1 to the guesser **and** +1 to the drawer |
+| Timer runs out, or the round is given up | no points |
 
-Only the host screen can award points — a player sending an award command is ignored.
+With teams on there is no choice of *which* team to award, because only the drawer's
+own side is guessing. Only people who can see the word may score a round — the drawer
+and the idle team. A guesser sending an award command is ignored, and so is the TV
+(beyond ending a round with no score).
+
+Scores survive a phone dropping out mid-game, so anyone can rejoin under the same name
+and pick up where they left off. **End Game** clears them for the next game.
 
 ### Timings
 

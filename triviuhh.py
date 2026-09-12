@@ -508,7 +508,16 @@ class Game:
             width = max(1.0, min(40.0, float(seg.get('w', 4))))
         except (ValueError, TypeError):
             width = 4.0
-        self.strokes.append({'s': clean, 'c': colour, 'w': width})
+        # The shape of the pad the stroke was drawn on. Receivers letterbox
+        # to this so a phone in any orientation still arrives undistorted.
+        try:
+            aspect = round(max(0.2, min(6.0, float(seg.get('a', 0) or 0))), 4)
+        except (ValueError, TypeError):
+            aspect = 0.0
+        out = {'s': clean, 'c': colour, 'w': width}
+        if aspect:
+            out['a'] = aspect
+        self.strokes.append(out)
         return True
 
     def clear_strokes(self, client):
@@ -530,16 +539,51 @@ class Game:
             self.strokes.pop()
         return True
 
+    def can_see_word(self, player):
+        """Only the drawer and the team that is NOT guessing see the word.
+
+        In team play the drawer draws for their own side, so their teammates
+        are the guessers and must not see it. The opposing team is idle, so
+        they get to watch the struggle knowing the answer, which is both how
+        pictionary is normally played and much funnier. With teams off there
+        is no idle side, so it is the drawer alone.
+        """
+        if player is None or self.drawer_name is None:
+            return False
+        if player.name == self.drawer_name:
+            return True
+        if not self.teams_enabled:
+            return False
+        drawer = self.get_player_by_name(self.drawer_name)
+        if drawer is None or drawer.team not in (0, 1):
+            return False
+        return player.team in (0, 1) and player.team != drawer.team
+
+    def guessing_team(self):
+        """The team index currently guessing, i.e. the drawer's own side."""
+        if not self.teams_enabled:
+            return None
+        drawer = self.get_player_by_name(self.drawer_name)
+        if drawer is None or drawer.team not in (0, 1):
+            return None
+        return drawer.team
+
     def award_draw(self, target):
-        """Host awards the round. target: T0 | T1 | player name | NONE."""
+        """Score the round. target: GOT | player name | NONE.
+
+        GOT means the guessing team got it. There is no choice of which team
+        to award, because only the drawer's own side is guessing.
+        """
         if self.state != 'drawing':
             return False
         drawer = self.get_player_by_name(self.drawer_name)
         winner = None
         if target == 'NONE':
             pass
-        elif target in ('T0', 'T1') and self.teams_enabled:
-            idx = int(target[1])
+        elif target == 'GOT' or (target in ('T0', 'T1') and self.teams_enabled):
+            idx = self.guessing_team()
+            if idx is None:
+                return False
             self.team_points[idx] += 1
             winner = TEAM_NAMES[idx]
             print('Awarded point to team ' + winner)
@@ -614,6 +658,11 @@ class Game:
         self.questions = []
         self.load_questions()
         for p in self.players.values():
+            p.reset()
+        # Players are kept by name so a phone that drops can rejoin with its
+        # score intact. That must not leak into the NEXT game, so their
+        # scores are zeroed here too (team membership deliberately survives).
+        for p in self.disconnected_players.values():
             p.reset()
         self.roundcount = 0
         self.team_points = [0, 0]
@@ -712,6 +761,7 @@ class Game:
             'draw_difficulty': self.draw_difficulty,
             'draw_time':       self.drawtime,
             'draw_reveal_time': self.drawrevealtime,
+            'guessing_team':   self.guessing_team(),
             'word':            (self.cur_word or '') if show_word else '',
             'strokes':         self.strokes if self.state in ('drawing', 'drawreveal') else [],
             'draw_result':     self.draw_result,
@@ -813,19 +863,20 @@ game = Game()
 
 async def update_view(recipients='all'):
     # Two payloads: one that contains the pictionary word and one that does
-    # not. The word goes to the host screen and to whoever is drawing; every
-    # other phone gets a blanked copy so the answer cannot be read out of the
-    # websocket traffic. Once the round is revealed, everyone sees it.
+    # not. While a drawing is in progress the word goes only to the drawer
+    # and to the team that is not guessing (see Game.can_see_word). The host
+    # screen is deliberately excluded: it is usually a TV the whole room is
+    # looking at, so anything shown there is shown to the guessers. Once the
+    # round is revealed, everyone sees it.
     reveal_all = game.state != 'drawing'
     open_data   = json.dumps(game.get_gamestate(show_word=True))
     closed_data = open_data if reveal_all else json.dumps(game.get_gamestate(show_word=False))
 
-    targets = [(ws, open_data) for ws in game.viewers]
+    targets = [(ws, open_data if reveal_all else closed_data) for ws in game.viewers]
     if recipients == 'all':
         for ws, player in game.players.items():
-            is_drawer = (game.state == 'drawing'
-                         and player.name == game.drawer_name)
-            targets.append((ws, open_data if is_drawer else closed_data))
+            allowed = reveal_all or game.can_see_word(player)
+            targets.append((ws, open_data if allowed else closed_data))
 
     for ws, data in targets:
         try:
@@ -1032,7 +1083,15 @@ async def ws_handler(request):
                         await broadcast_canvas()
 
                 elif command == 'award':
-                    if ws in game.viewers and game.award_draw(parameter):
+                    # Only someone who can see the word can judge a shout:
+                    # the drawer, or a member of the idle team acting as
+                    # referee. The host screen may still end a round with
+                    # nobody scoring.
+                    knows_word = (ws in game.players
+                                  and game.can_see_word(game.players[ws]))
+                    is_host = ws in game.viewers
+                    allowed = knows_word or (is_host and parameter == 'NONE')
+                    if allowed and game.award_draw(parameter):
                         update = 'all'
 
                 elif command == 'advancestate':

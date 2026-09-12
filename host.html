@@ -81,7 +81,7 @@
     /* ── Content ── */
     #content {
       flex: 1; padding: 18px 22px; display: flex; flex-direction: column;
-      gap: 14px; overflow-y: auto; min-width: 0;
+      gap: 14px; overflow-y: auto; min-width: 0; min-height: 0;
     }
 
     /* ── Phase heading ── */
@@ -109,10 +109,12 @@
     /* ── Pregame ── */
     .pregame-wrap {
       display: flex; flex-direction: column; align-items: center;
-      justify-content: center; flex: 1; gap: 10px; text-align: center;
+      justify-content: center; flex: 1; gap: 12px; text-align: center;
+      min-height: 0;
     }
     .pregame-wrap p  { color: var(--muted); font-size: 1rem; }
-    .pregame-count   { font-size: 1.4rem; font-weight: bold; color: var(--text); }
+    .pregame-count   { font-size: 1.15rem; font-weight: bold; color: var(--text); }
+    .lobby-hint      { font-size: 0.82rem; max-width: 640px; line-height: 1.4; }
     .rounds-picker   { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0 18px; }
     .lobby-opts .rounds-controls { gap: 10px; }
     .lobby-opts .rounds-btn      { width: 36px; height: 36px; font-size: 1.2rem; }
@@ -155,8 +157,13 @@
     /* ── Pictionary stage ── */
     .draw-stage     { flex: 1; display: flex; gap: 16px; min-height: 0; }
     .draw-main      { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .canvas-wrap    { flex: 1; position: relative; background: #f6f8fa; border: 1px solid var(--border);
-                      border-radius: 10px; overflow: hidden; min-height: 0; }
+    /* Strokes arrive as 0..1 coordinates, so this box must be the same
+       shape as the phone's drawing pad or every drawing comes out stretched.
+       Both are pinned to 4:3 and letterboxed into whatever space there is. */
+    .draw-main      { align-items: center; justify-content: center; }
+    .canvas-wrap    { position: relative; background: #f6f8fa; border: 1px solid var(--border);
+                      border-radius: 10px; overflow: hidden; flex: 1;
+                      width: 100%; min-height: 0; }
     .canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
     .canvas-hint    { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
                       color: #8b949e; font-size: 1.1rem; pointer-events: none; text-align: center; padding: 20px; }
@@ -177,6 +184,16 @@
     .award-btn.none { background: #21262d; color: var(--muted); border: 1px solid var(--border); }
     .award-btn.player { background: var(--border); color: var(--text); font-size: 0.95rem; padding: 10px; }
     .award-scroll   { overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+
+    .shout-cue      { text-align: center; font-size: 1.35rem; font-weight: 800; color: var(--yellow);
+                      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+                      padding: 14px 10px; line-height: 1.3; }
+    .host-note      { text-align: center; font-size: 0.82rem; color: var(--muted); line-height: 1.5;
+                      padding: 0 4px; }
+    .mini-board     { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+    .mini-row       { display: flex; justify-content: space-between; align-items: center;
+                      background: #21262d; border-left: 4px solid var(--border); border-radius: 6px;
+                      padding: 8px 10px; font-weight: 700; font-size: 0.95rem; }
 
     /* ── Draw reveal ── */
     .reveal-wrap    { flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -265,7 +282,7 @@
     /* ── Buttons ── */
     .btn { border: none; border-radius: 8px; cursor: pointer; font-weight: 700; transition: filter .15s; }
     .btn:hover { filter: brightness(1.18); }
-    .btn-start  { background: #238636; color: #fff; font-size: 1.4rem; padding: 16px 52px; }
+    .btn-start  { background: #238636; color: #fff; font-size: 1.25rem; padding: 13px 44px; }
     .btn-skip   { background: #d29922; color: #fff; font-size: 0.9rem; padding: 10px 22px; }
     .btn-pause  { background: #1f6feb; color: #fff; font-size: 0.9rem; padding: 10px 22px; }
     .btn-end    { background: #b91c1c; color: #fff; font-size: 0.9rem; padding: 10px 22px; }
@@ -473,32 +490,70 @@
       canvasCtx = canvasEl.getContext('2d');
       sizeCanvas();
       repaint();
+      // The observer is rebound each render because #content is replaced.
+      hostCanvasObserver = null;
+      observeHostCanvas();
+      setTimeout(function(){ if (sizeCanvas()) repaint(); }, 120);
     }
 
     function sizeCanvas() {
-      if (!canvasEl) return;
+      if (!canvasEl) return false;
       var r = canvasEl.getBoundingClientRect();
+      // Never lock in a near-zero bitmap and stretch it over the screen.
+      if (r.width < 8 || r.height < 8) return false;
       var dpr = window.devicePixelRatio || 1;
-      canvasEl.width  = Math.max(1, Math.round(r.width  * dpr));
-      canvasEl.height = Math.max(1, Math.round(r.height * dpr));
+      var w = Math.max(1, Math.round(r.width  * dpr));
+      var h = Math.max(1, Math.round(r.height * dpr));
+      if (canvasEl.width !== w || canvasEl.height !== h) {
+        canvasEl.width = w; canvasEl.height = h;   // this clears it
+        return true;
+      }
+      return false;
+    }
+
+    var hostCanvasObserver = null;
+
+    function observeHostCanvas() {
+      if (hostCanvasObserver || typeof ResizeObserver === 'undefined') return;
+      var wrap = document.querySelector('.canvas-wrap');
+      if (!wrap) return;
+      hostCanvasObserver = new ResizeObserver(function() {
+        if (sizeCanvas()) repaint();
+      });
+      hostCanvasObserver.observe(wrap);
+    }
+
+    // A stroke carries the shape of the pad it was drawn on, so fit that
+    // shape inside this canvas, centred. Without this a drawing made on a
+    // wide landscape phone would arrive squashed on a 4:3 screen.
+    function strokeBox(seg, w, h) {
+      var a = seg && seg.a;
+      if (!a || !isFinite(a) || a <= 0) return { x: 0, y: 0, w: w, h: h };
+      var boxW = w, boxH = w / a;
+      if (boxH > h) { boxH = h; boxW = h * a; }
+      return { x: (w - boxW) / 2, y: (h - boxH) / 2, w: boxW, h: boxH };
     }
 
     function paintSegment(seg) {
       if (!canvasCtx || !canvasEl || !seg || !seg.s || seg.s.length === 0) return;
       var w = canvasEl.width, h = canvasEl.height;
       var dpr = window.devicePixelRatio || 1;
+      var b = strokeBox(seg, w, h);
+      var scale = Math.min(b.w / w, b.h / h) || 1;
       var ctx = canvasCtx;
       ctx.strokeStyle = seg.c || '#161b22';
-      ctx.lineWidth   = Math.max(1, (seg.w || 4) * dpr);
+      ctx.lineWidth   = Math.max(1, (seg.w || 4) * dpr * scale);
       ctx.lineCap     = 'round';
       ctx.lineJoin    = 'round';
       ctx.beginPath();
-      ctx.moveTo(seg.s[0][0] * w, seg.s[0][1] * h);
+      ctx.moveTo(b.x + seg.s[0][0] * b.w, b.y + seg.s[0][1] * b.h);
       if (seg.s.length === 1) {
         // A single tap: draw a dot so stippling still shows up.
-        ctx.lineTo(seg.s[0][0] * w + 0.01, seg.s[0][1] * h);
+        ctx.lineTo(b.x + seg.s[0][0] * b.w + 0.01, b.y + seg.s[0][1] * b.h);
       } else {
-        for (var i = 1; i < seg.s.length; i++) ctx.lineTo(seg.s[i][0] * w, seg.s[i][1] * h);
+        for (var i = 1; i < seg.s.length; i++) {
+          ctx.lineTo(b.x + seg.s[i][0] * b.w, b.y + seg.s[i][1] * b.h);
+        }
       }
       ctx.stroke();
       var hint = document.getElementById('canvas-hint');
@@ -526,21 +581,10 @@
       var drawerTeam = null;
       g.players.forEach(function(p){ if (p.name === g.drawer) drawerTeam = p.team; });
 
-      var awardBtns;
-      if (g.teams_enabled) {
-        awardBtns = g.team_names.map(function(nm, i) {
-          return '<button class="award-btn" style="background:' + g.team_colors[i] + '" ' +
-                 'onclick="award(\'T' + i + '\')">' + esc(nm) + ' got it</button>';
-        }).join('');
-      } else {
-        awardBtns = '<div class="award-scroll">' + g.players
-          .filter(function(p){ return p.name !== g.drawer; })
-          .map(function(p) {
-            return '<button class="award-btn player" onclick="award(\'' +
-                   esc(p.name).replace(/'/g, "&#39;") + '\')">' + esc(p.name) + ' got it</button>';
-          }).join('') + '</div>';
-      }
-
+      // The word is deliberately NOT on this screen. The host screen is
+      // usually a TV the whole room is watching, so anything here is visible
+      // to the guessers. Only the drawer's phone holds the word, and the
+      // drawer is the one who confirms a correct shout.
       setStatus(g.drawer + ' is drawing — shout your guesses');
       document.getElementById('content').innerHTML =
         '<div class="draw-stage">' +
@@ -557,20 +601,25 @@
                 (drawerTeam != null ? ' style="color:' + g.team_colors[drawerTeam] + '"' : '') + '>' +
                 esc(g.drawer) + '</div>' +
               (drawerTeam != null
-                ? '<div style="font-size:.75rem;color:var(--muted);margin-top:2px;">for ' +
+                ? '<div style="font-size:.8rem;color:var(--muted);margin-top:2px;">for ' +
                   esc(g.team_names[drawerTeam]) + '</div>' : '') +
             '</div>' +
-            '<div class="word-box">' +
-              '<div class="word-label">The word (host only)</div>' +
-              '<div class="word-text">' + esc(g.word) + '</div>' +
-            '</div>' +
-            '<div class="award-label">Who got it?</div>' +
-            '<div class="award-col">' + awardBtns +
-              '<button class="award-btn none" onclick="award(\'NONE\')">Nobody — reveal it</button>' +
-            '</div>' +
+            '<div class="shout-cue">📣 Shout your guesses!</div>' +
+            '<div class="host-note">Only ' + esc(g.drawer) + ' can see the word.<br>' +
+              'They tap who got it on their phone.</div>' +
+            (g.teams_enabled ? teamMiniBoard(g) : '') +
           '</div>' +
         '</div>';
       bindCanvas(g);
+    }
+
+    function teamMiniBoard(g) {
+      var t = g.team_totals || [0, 0];
+      return '<div class="mini-board">' + g.team_names.map(function(nm, i) {
+        return '<div class="mini-row" style="border-left-color:' + g.team_colors[i] + '">' +
+          '<span style="color:' + g.team_colors[i] + '">' + esc(nm) + '</span>' +
+          '<b>' + t[i] + '</b></div>';
+      }).join('') + '</div>';
     }
 
     function renderDrawReveal(g) {
@@ -666,15 +715,13 @@
 
       document.getElementById('content').innerHTML =
         '<div class="pregame-wrap">' +
-        '<img src="/img/logo.jpg" alt="Triviuhh" style="max-width:150px;width:34%;">' +
-        '<p>Scan the QR code or visit <b>' + esc(document.getElementById('join-info').textContent) + '</b></p>' +
         '<p class="pregame-count">' + n + ' player' + (n !== 1 ? 's' : '') + ' ready</p>' +
         '<div class="lobby-opts">' + modePicker + teamPicker + diffPicker +
           roundsPicker + timePickers + '</div>' +
         (g.teams_enabled ? teamCards(g) : '') +
         (isDraw
-          ? '<p style="font-size:.85rem">Players take turns drawing on their phone. ' +
-            'Everyone else shouts guesses — you award the point.</p>'
+          ? '<p class="lobby-hint">Players take turns drawing on their phone. ' +
+            'The drawer is the only one who sees the word, and they tap who got it.</p>'
           : '') +
         btn + '</div>';
     }

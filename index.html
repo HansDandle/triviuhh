@@ -126,18 +126,21 @@ a[data-role="button"][href="/host.html"] {
 .team-mine      { font-size: .9rem; color: #9aa0aa; margin-top: 6px; }
 
 /* ---- Pictionary ---- */
-#drawdiv        { background: var(--surface) !important; margin: 14px !important; padding: 14px !important;
+#drawdiv        { background: var(--surface) !important; margin: 10px !important; padding: 11px !important;
                   border-radius: var(--radius) !important; border: 1px solid var(--border) !important; }
-.draw-word-big  { font-size: 1.9rem; font-weight: 900; color: #ffd866; text-align: center;
-                  line-height: 1.2; word-break: break-word; margin: 2px 0 4px; }
-.draw-sub       { text-align: center; color: #9aa0aa; font-size: .85rem; margin-bottom: 8px; }
-.pcanvas-wrap   { position: relative; width: 100%; aspect-ratio: 4 / 3; background: #f6f8fa;
-                  border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+#drawdiv.pad-open { display: flex !important; flex-direction: column;
+                  height: calc(100vh - 130px); min-height: 320px; }
+.draw-word-big  { font-size: 1.7rem; font-weight: 900; color: #ffd866; text-align: center;
+                  line-height: 1.15; word-break: break-word; margin: 1px 0 3px; }
+.draw-sub       { text-align: center; color: #9aa0aa; font-size: .8rem; margin-bottom: 5px; }
+.pcanvas-wrap   { position: relative; width: 100%; background: #f6f8fa;
+                  border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+                  flex: 1 1 auto; min-height: 150px; }
 .pcanvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none;
                   display: block; }
 .pcanvas-hint   { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
                   color: #8b949e; font-size: .95rem; text-align: center; padding: 16px; pointer-events: none; }
-.draw-tools     { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap;
+.draw-tools     { display: flex; align-items: center; gap: 7px; margin-top: 7px; flex-wrap: wrap;
                   justify-content: center; }
 .swatch         { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #30363d; cursor: pointer;
                   padding: 0; flex-shrink: 0; }
@@ -148,7 +151,95 @@ a[data-role="button"][href="/host.html"] {
 .tool-btn       { border: none; border-radius: 10px; padding: 10px 16px; font-weight: 800; cursor: pointer;
                   font-family: var(--font); background: #30363d; color: #e6edf3; }
 .tool-btn.danger { background: #7d2b28; color: #fff; }
+.award-wrap     { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
+.award-title    { text-align: center; font-size: .8rem; color: #9aa0aa; margin-bottom: 6px; }
+.award-list     { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.award-b        { border: none; border-radius: 10px; padding: 13px 8px; font-weight: 800;
+                  font-size: 1rem; font-family: var(--font); cursor: pointer; color: #06131f;
+                  line-height: 1.2; }
+.award-b.grey   { background: #2a2a36; color: #cfd3dc; border: 1px solid var(--border);
+                  font-size: .9rem; padding: 11px 8px; grid-column: 1 / -1; }
+.award-b.wide   { grid-column: 1 / -1; font-size: 1.15rem; padding: 15px 8px; }
+.award-b.name   { background: #3a3a48; color: #e6edf3; font-size: .95rem; padding: 12px 8px; }
 .shout-box      { text-align: center; padding: 6px 0 2px; }
+/* Short phones (iPhone SE and friends) cannot afford the full-height
+   canvas plus tools plus award buttons, and the drawer must be able to
+   award without scrolling mid-round. Shrink the canvas, not the buttons. */
+@media (max-height: 700px) {
+  #drawdiv       { margin: 6px !important; padding: 8px !important; }
+  .draw-sub      { font-size: .72rem; margin-bottom: 3px; }
+  .draw-word-big { font-size: 1.4rem; margin: 0 0 2px; }
+  #drawdiv.pad-open { height: calc(100vh - 108px); min-height: 240px; }
+  .swatch        { width: 28px; height: 28px; border-width: 2px; }
+  .size-btn      { width: 34px; height: 28px; }
+  .tool-btn      { padding: 7px 12px; font-size: .9rem; }
+  .draw-tools    { gap: 5px; margin-top: 5px; }
+  .award-wrap    { margin-top: 6px; padding-top: 6px; }
+  .award-title   { font-size: .72rem; margin-bottom: 4px; }
+  .award-b       { padding: 10px 6px; font-size: .92rem; }
+  .award-b.grey  { padding: 8px 6px; font-size: .82rem; }
+  .award-b.name  { padding: 9px 6px; font-size: .88rem; }
+  .shout-big     { font-size: 1.25rem; }
+}
+
+/* Rotate the phone and the drawing pad grows to fill the height. The pad
+   stays 4:3 so it matches the TV exactly — strokes travel as 0..1
+   coordinates, so a differently shaped pad would arrive stretched. The
+   controls sit in the space left beside it rather than on top of it, so
+   there are no dead zones where a stroke would hit a button instead. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.pad-fullscreen #pageheader,
+  body.pad-fullscreen #footer,
+  body.pad-fullscreen footer,
+  body.pad-fullscreen #emptyfooterhidingdiv { display: none !important; }
+  body.pad-fullscreen .ui-page,
+  body.pad-fullscreen [data-role="page"] { padding: 0 !important; }
+  /* Outside the drawing pad the footer bar is fixed to the bottom of the
+     viewport, and on a short landscape screen it lands on top of the Play
+     button. Let it sit in the flow instead so nothing is covered. */
+  body:not(.pad-fullscreen) #footer,
+  body:not(.pad-fullscreen) footer,
+  body:not(.pad-fullscreen) .ui-footer-fixed {
+    position: static !important; bottom: auto !important;
+  }
+  body:not(.pad-fullscreen) .ui-page,
+  body:not(.pad-fullscreen) [data-role="page"] { padding-bottom: 10px !important; }
+  #drawdiv.pad-open {
+    margin: 0 !important; padding: 5px !important; border: 0 !important;
+    border-radius: 0 !important; box-shadow: none !important;
+    position: fixed !important; inset: 0; z-index: 5;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, 24vw);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 4px 8px; align-content: stretch;
+  }
+  #drawdiv.pad-open { height: 100% !important; min-height: 0 !important; }
+  .pcanvas-wrap {
+    grid-column: 1; grid-row: 1 / -1;
+    height: 100%; width: 100%; min-height: 0; aspect-ratio: auto;
+  }
+  #drawtop   { grid-column: 2; grid-row: 1; align-self: start; }
+  #drawtools { grid-column: 2; grid-row: 2; }
+  #drawaward { grid-column: 2; grid-row: 3; align-self: end; }
+  .draw-sub       { font-size: .64rem; margin-bottom: 1px; }
+  .draw-word-big  { font-size: 1.1rem; margin: 0; line-height: 1.15; }
+  .shout-box      { padding: 0; }
+  .shout-big      { font-size: .9rem; }
+  .shout-sub      { font-size: .62rem; margin-top: 2px; }
+  #drawtools .draw-tools { margin-top: 3px; gap: 4px; }
+  .swatch   { width: 23px; height: 23px; border-width: 2px; }
+  .size-btn { width: 27px; height: 23px; font-size: .72rem; }
+  .tool-btn { padding: 4px 8px; font-size: .74rem; }
+  .award-wrap     { margin: 0; border: 0; padding: 0; }
+  .award-title    { font-size: .6rem; margin-bottom: 3px; }
+  .award-list     { gap: 4px; }
+  .award-b        { padding: 7px 5px; font-size: .78rem; border-radius: 8px; }
+  .award-b.wide   { font-size: .82rem; padding: 9px 5px; }
+  .award-b.grey   { font-size: .66rem; padding: 5px 5px; }
+  .award-b.name   { font-size: .7rem; padding: 5px 5px; }
+}
+
+
 .shout-big      { font-size: 1.5rem; font-weight: 900; color: #ffd866; }
 .shout-sub      { color: #9aa0aa; font-size: .95rem; margin-top: 4px; }
 
@@ -889,6 +980,13 @@ function escapeHTML(str){
 		.replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
+// Only the drawer sees these, because only the drawer knows the word.
+function awardDraw(target){
+	safeSend('award:' + target);
+	var w = document.getElementById('drawaward');
+	if (w) w.innerHTML = '<div class="award-title">Scoring…</div>';
+}
+
 function jointeam(i){
 	safeSend('jointeam:' + i);
 }
@@ -903,6 +1001,7 @@ var drawStrokes   = [];
 var pcanvasEl     = null;
 var pctx          = null;
 var amDrawer      = false;
+var amReferee     = false;   // on the team that is not guessing this round
 var penColor      = '#161b22';
 var penWidth      = 7;
 var drawUIKey     = '';
@@ -924,28 +1023,63 @@ function getPCanvas(){
 
 function sizePCanvas(){
 	var c = getPCanvas();
-	if (!c) return;
+	if (!c) return false;
 	var r = c.getBoundingClientRect();
-	if (r.width < 1) return;
+	// Bail out while the panel is still sliding open, otherwise we would
+	// lock in a near-zero bitmap and stretch it over the whole screen.
+	if (r.width < 8 || r.height < 8) return false;
 	var dpr = window.devicePixelRatio || 1;
-	var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-	if (c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+	var w = Math.max(1, Math.round(r.width * dpr));
+	var h = Math.max(1, Math.round(r.height * dpr));
+	if (c.width !== w || c.height !== h){
+		c.width = w; c.height = h;   // NB: this also clears the canvas
+		return true;
+	}
+	return false;
+}
+
+// Resizing throws away the bitmap, so always repaint after a real change.
+function ensureCanvasSize(){
+	if (sizePCanvas()) repaintCanvas();
+}
+
+var pcanvasObserver = null;
+
+function observeCanvasBox(){
+	if (pcanvasObserver || typeof ResizeObserver === 'undefined') return;
+	var wrap = document.querySelector('.pcanvas-wrap');
+	if (!wrap) return;
+	pcanvasObserver = new ResizeObserver(function(){ ensureCanvasSize(); });
+	pcanvasObserver.observe(wrap);
+}
+
+// A stroke carries the shape of the pad it was drawn on. Fit that shape
+// inside this canvas, centred, so a drawing made on a wide landscape phone
+// still arrives with the right proportions on a 4:3 TV.
+function strokeBox(seg, w, h){
+	var a = seg && seg.a;
+	if (!a || !isFinite(a) || a <= 0) return {x: 0, y: 0, w: w, h: h};
+	var boxW = w, boxH = w / a;
+	if (boxH > h){ boxH = h; boxW = h * a; }
+	return {x: (w - boxW) / 2, y: (h - boxH) / 2, w: boxW, h: boxH};
 }
 
 function paintSegment(seg){
 	var c = getPCanvas();
 	if (!c || !pctx || !seg || !seg.s || !seg.s.length) return;
+	var b = strokeBox(seg, c.width, c.height);
+	var scale = Math.min(b.w / c.width, b.h / c.height) || 1;
 	pctx.strokeStyle = seg.c || '#161b22';
-	pctx.lineWidth   = Math.max(1, (seg.w || 4) * (window.devicePixelRatio || 1));
+	pctx.lineWidth   = Math.max(1, (seg.w || 4) * (window.devicePixelRatio || 1) * scale);
 	pctx.lineCap     = 'round';
 	pctx.lineJoin    = 'round';
 	pctx.beginPath();
-	pctx.moveTo(seg.s[0][0] * c.width, seg.s[0][1] * c.height);
+	pctx.moveTo(b.x + seg.s[0][0] * b.w, b.y + seg.s[0][1] * b.h);
 	if (seg.s.length === 1){
-		pctx.lineTo(seg.s[0][0] * c.width + 0.01, seg.s[0][1] * c.height);
+		pctx.lineTo(b.x + seg.s[0][0] * b.w + 0.01, b.y + seg.s[0][1] * b.h);
 	} else {
 		for (var i = 1; i < seg.s.length; i++){
-			pctx.lineTo(seg.s[i][0] * c.width, seg.s[i][1] * c.height);
+			pctx.lineTo(b.x + seg.s[i][0] * b.w, b.y + seg.s[i][1] * b.h);
 		}
 	}
 	pctx.stroke();
@@ -964,8 +1098,12 @@ function repaintCanvas(){
 
 window.addEventListener('resize', function(){
 	if (!document.getElementById('pcanvas')) return;
-	sizePCanvas();
-	repaintCanvas();
+	ensureCanvasSize();
+});
+window.addEventListener('orientationchange', function(){
+	if (!document.getElementById('pcanvas')) return;
+	setTimeout(ensureCanvasSize, 150);
+	setTimeout(ensureCanvasSize, 500);
 });
 
 // ── Pictionary: drawer input ──────────────────────────────────────────────
@@ -978,9 +1116,17 @@ function canvasPoint(ev){
 	return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
 }
 
+function padAspect(){
+	var c = getPCanvas();
+	if (!c) return 0;
+	var r = c.getBoundingClientRect();
+	if (r.width < 1 || r.height < 1) return 0;
+	return Math.round((r.width / r.height) * 10000) / 10000;
+}
+
 function flushPoints(){
 	if (pendingPts.length < 1) return;
-	var seg = { s: pendingPts.slice(), c: penColor, w: penWidth };
+	var seg = { s: pendingPts.slice(), c: penColor, w: penWidth, a: padAspect() };
 	if (connection && connection.readyState === 1){
 		safeSend('stroke:' + JSON.stringify(seg));
 	}
@@ -1000,7 +1146,7 @@ function bindCanvasListeners(){
 		strokeActive = true;
 		try { c.setPointerCapture(ev.pointerId); } catch(e) {}
 		pendingPts = [canvasPoint(ev)];
-		paintSegment({ s: pendingPts, c: penColor, w: penWidth });
+		paintSegment({ s: pendingPts, c: penColor, w: penWidth, a: padAspect() });
 		if (!flushTimer) flushTimer = setInterval(function(){ if (strokeActive) flushPoints(); }, 70);
 	});
 
@@ -1009,7 +1155,7 @@ function bindCanvasListeners(){
 		ev.preventDefault();
 		var pt = canvasPoint(ev);
 		var prev = pendingPts[pendingPts.length - 1];
-		if (prev) paintSegment({ s: [prev, pt], c: penColor, w: penWidth });
+		if (prev) paintSegment({ s: [prev, pt], c: penColor, w: penWidth, a: padAspect() });
 		pendingPts.push(pt);
 		if (pendingPts.length > 60) flushPoints();
 	});
@@ -1047,6 +1193,36 @@ function undoMyStroke(){
 	safeSend('undostroke:1');
 }
 
+function renderDrawAward(g){
+	var box = document.getElementById('drawaward');
+	if (!box) return;
+	// Whoever can see the word can referee: the drawer, or the idle team.
+	if (!amDrawer && !amReferee){ box.innerHTML = ''; return; }
+	var btns, title;
+	if (g.teams_enabled){
+		// Only the drawer's own side is guessing, so there is nothing to
+		// choose between — either they got it or they didn't.
+		var gt = g.guessing_team;
+		var col = (gt != null) ? g.team_colors[gt] : '#3fb950';
+		var nm  = (gt != null) ? g.team_names[gt] : 'They';
+		title = 'Did ' + escapeHTML(nm) + ' get it?';
+		btns = '<button class="award-b wide" style="background:' + col + '"' +
+			' onclick="awardDraw(\'GOT\')">✅ They got it!</button>';
+	} else {
+		title = 'Someone shouted it? Tap who:';
+		btns = g.players.filter(function(p){ return p.name !== g.drawer; })
+			.map(function(p){
+				return '<button class="award-b name" onclick="awardDraw(\'' +
+					escapeHTML(p.name) + '\')">' + escapeHTML(p.name) + ' got it</button>';
+			}).join('');
+	}
+	box.innerHTML = '<div class="award-wrap">' +
+		'<div class="award-title">' + title + '</div>' +
+		'<div class="award-list">' + btns +
+			'<button class="award-b grey" onclick="awardDraw(\'NONE\')">Give up — show the word</button>' +
+		'</div></div>';
+}
+
 function renderDrawTools(){
 	if (!amDrawer){ document.getElementById('drawtools').innerHTML = ''; return; }
 	var swatches = PEN_COLORS.map(function(col){
@@ -1074,19 +1250,35 @@ function renderDrawPhase(g){
 	showonly('#drawdiv');
 	sizePCanvas();
 	bindCanvasListeners();
+	observeCanvasBox();
+	// The slide-open animation means the final size arrives a moment later.
+	setTimeout(ensureCanvasSize, 120);
+	setTimeout(ensureCanvasSize, 600);
 
-	var wasDrawer = amDrawer;
+	var wasDrawer = amDrawer, wasRef = amReferee;
 	amDrawer = (!viewer && loginname && g.drawer === loginname);
+	// The server only sends the word to people allowed to know it, so a
+	// non-empty word on a non-drawer means "you are on the idle team".
+	amReferee = (!amDrawer && !viewer && !!loginname && !!g.word);
 
 	// Rebuild the panels only when the round or the role actually changes,
 	// so an unrelated broadcast never wipes the picture in progress.
-	var key = g.round + '|' + g.drawer + '|' + (amDrawer ? 'me' : 'them');
+	var key = g.round + '|' + g.drawer + '|' +
+		(amDrawer ? 'me' : (amReferee ? 'ref' : 'them'));
 	if (key !== drawUIKey){
 		drawUIKey = key;
 		drawStrokes = g.strokes || [];
 		var top;
 		if (amDrawer){
 			top = '<div class="draw-sub">Your word — draw it, don\'t write it!</div>' +
+				'<div class="draw-word-big">' + escapeHTML(g.word) + '</div>';
+		} else if (amReferee){
+			// The idle team: they know the answer and get to enjoy it.
+			var gt = g.guessing_team;
+			var who = (gt != null)
+				? '<b style="color:' + g.team_colors[gt] + '">' + escapeHTML(g.team_names[gt]) + '</b>'
+				: 'the others';
+			top = '<div class="draw-sub">🤫 ' + who + ' are guessing this — don\'t say it!</div>' +
 				'<div class="draw-word-big">' + escapeHTML(g.word) + '</div>';
 		} else {
 			var teamNote = '';
@@ -1098,7 +1290,7 @@ function renderDrawPhase(g){
 				if (dt != null){
 					teamNote = '<div class="shout-sub">drawing for ' +
 						'<b style="color:' + g.team_colors[dt] + '">' +
-						escapeHTML(g.team_names[dt]) + '</b></div>';
+						escapeHTML(g.team_names[dt]) + '</b> — that\'s you!</div>';
 				}
 			}
 			top = '<div class="shout-box">' +
@@ -1112,9 +1304,11 @@ function renderDrawPhase(g){
 			hint.textContent = amDrawer ? 'Draw here with your finger' : 'Watch the big screen…';
 		}
 		renderDrawTools();
+		renderDrawAward(g);
 		repaintCanvas();
-	} else if (wasDrawer !== amDrawer){
+	} else if (wasDrawer !== amDrawer || wasRef !== amReferee){
 		renderDrawTools();
+		renderDrawAward(g);
 	}
 }
 
@@ -1122,6 +1316,7 @@ function renderDrawReveal(g){
 	showonly('#drawdiv');
 	drawUIKey = '';   // force a fresh rebuild when the next round starts
 	amDrawer = false;
+	amReferee = false;
 	var r = g.draw_result || {};
 	var line = r.winner
 		? '<div class="shout-big" style="color:#3fb950">' + escapeHTML(r.winner) + ' got it! +1</div>'
@@ -1134,9 +1329,12 @@ function renderDrawReveal(g){
 			'<div class="shout-sub">drawn by ' + escapeHTML(r.drawer || g.drawer) + '</div>' +
 		'</div>';
 	document.getElementById('drawtools').innerHTML = '';
+	var aw = document.getElementById('drawaward');
+	if (aw) aw.innerHTML = '';
 	drawStrokes = g.strokes || [];
 	sizePCanvas();
 	repaintCanvas();
+	setTimeout(function(){ sizePCanvas(); repaintCanvas(); }, 150);
 }
 
 function showonly(divtoshow){
@@ -1149,6 +1347,12 @@ function showonly(divtoshow){
 			$(divs[d]).slideUp("slow");
 		}
 	}
+	// The drawing pad takes over the layout, so its overrides are scoped to
+	// these classes and only applied while it is the visible panel.
+	var padOpen = (divtoshow === '#drawdiv');
+	$('#drawdiv').toggleClass('pad-open', padOpen);
+	$('body').toggleClass('pad-fullscreen', padOpen);
+	if (padOpen) setTimeout(ensureCanvasSize, 60);
 }
 function showquestion(q){
 	console.log("showquestion:"+q);
@@ -1232,6 +1436,7 @@ function updateTimerDisplay() {
 			<div class="pcanvas-hint" id="pcanvashint"></div>
 		</div>
 		<div id="drawtools"></div>
+		<div id="drawaward"></div>
 	</div>
 
 	<div id="viewerdiv">
