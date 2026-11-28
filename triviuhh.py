@@ -1277,12 +1277,23 @@ async def serve_ws_ip(request):
                         headers={'Cache-Control': 'no-cache'})
 
 
+PUBLIC_EXTS = {'.html', '.js', '.css', '.png', '.jpg', '.jpeg', '.gif', '.svg',
+               '.ico', '.webp', '.avif', '.woff', '.woff2', '.ttf', '.mp3', '.wav'}
+
+
 async def static_handler(request):
     """Serve static files from the working directory."""
     path = request.match_info.get('path', 'index.html') or 'index.html'
+    # Only web assets, never dotfiles/dirs (.git) or anything else in the
+    # folder (server code, question files, run-public.ps1 with the PIN).
+    parts = path.replace('\\', '/').split('/')
+    if any(p.startswith('.') for p in parts) or \
+            os.path.splitext(path)[1].lower() not in PUBLIC_EXTS:
+        raise web.HTTPNotFound()
     # Prevent directory traversal
-    target = os.path.normpath(os.path.join(os.getcwd(), path))
-    if not target.startswith(os.getcwd()):
+    root = os.getcwd()
+    target = os.path.normpath(os.path.join(root, path))
+    if not target.startswith(root + os.sep):
         raise web.HTTPForbidden()
     if not os.path.isfile(target):
         raise web.HTTPNotFound()
