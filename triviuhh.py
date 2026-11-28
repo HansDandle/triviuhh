@@ -268,6 +268,17 @@ DRAW_WORDS = {
     ],
 }
 
+# Host screen PIN, checked server-side. Unset = no PIN (handy on a home LAN);
+# always set it when the game is reachable from the internet.
+HOST_PIN = os.environ.get('HOST_PIN', '').strip()
+
+# Commands only an authenticated host screen may send.
+HOST_ONLY = {
+    'forcestart', 'pausegame', 'endgame', 'setrounds', 'markcorrect',
+    'setmode', 'setteams', 'setdrawtime', 'setrevealtime', 'setdifficulty',
+    'advancestate',
+}
+
 TEAM_NAMES  = ['Red', 'Blue']
 TEAM_COLORS = ['#f85149', '#58a6ff']
 
@@ -1002,11 +1013,18 @@ async def ws_handler(request):
                             or game.can_see_word(game.players[ws]))))
                         update = 'viewers'
 
+                elif command in HOST_ONLY and ws not in game.viewers:
+                    # Host controls need a socket that passed the PIN check.
+                    print(f'Ignored host command {command!r} from non-host')
+
                 elif command == 'forcestart':
                     if game.state == 'pregame':
                         game.forcestart = True
 
                 elif command == 'view':
+                    if HOST_PIN and parameter != HOST_PIN:
+                        await ws.send_str('hostpinbad')
+                        continue
                     if ws not in game.viewers:
                         game.viewers.append(ws)
                     update = 'viewers'

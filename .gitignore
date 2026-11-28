@@ -11,3 +11,6 @@ venv/
 # generated files
 qrcode.png
 websocket_ip.js
+
+# local launcher holding the host PIN
+run-public.ps1

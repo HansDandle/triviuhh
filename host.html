@@ -372,36 +372,42 @@
 
   <script>
     var ws, timerInterval = null;
-    var HOST_PIN = '2708';
+    // The PIN is checked by the server (HOST_PIN env var), not here: this
+    // page is public, so a PIN in the source would be readable by anyone.
+    var hostPin = '';
 
     // Tracks scores from the previous non-scoring phase so we can show deltas
     var prevScores = {};
 
     function checkPin() {
-      var v = document.getElementById('pin-input').value.trim();
-      if (v === HOST_PIN) {
-        document.getElementById('pin-overlay').style.display = 'none';
-        init();
-      } else {
-        var err = document.getElementById('pin-error');
-        err.textContent = 'Incorrect PIN — try again';
-        document.getElementById('pin-input').value = '';
-        document.getElementById('pin-input').focus();
-        setTimeout(function(){ err.textContent = ''; }, 2000);
-      }
+      hostPin = document.getElementById('pin-input').value.trim();
+      if (!hostPin) return;
+      document.getElementById('pin-overlay').style.display = 'none';
+      if (ws) { try { ws.close(); } catch(e) {} }
+      init();
+    }
+
+    function pinRejected() {
+      document.getElementById('pin-overlay').style.display = '';
+      var err = document.getElementById('pin-error');
+      err.textContent = 'Incorrect PIN — try again';
+      document.getElementById('pin-input').value = '';
+      document.getElementById('pin-input').focus();
+      setTimeout(function(){ err.textContent = ''; }, 2000);
     }
 
     function init() {
       var wsUrl   = get_websocket_ip();
-      var host    = wsUrl.split('/')[2].split(':')[0];
-      var gameUrl = 'http://' + host + ':8000';
+      // Same address this page came from (LAN http or public https).
+      var gameUrl = location.protocol + '//' + location.host;
       document.getElementById('join-info').textContent = gameUrl;
       ws = new WebSocket(wsUrl);
-      ws.onopen    = function() { ws.send('view:host'); setStatus('Connected — waiting for players'); };
+      ws.onopen    = function() { ws.send('view:' + hostPin); setStatus('Connected — waiting for players'); };
       ws.onclose   = function() { setStatus('Disconnected — reload to reconnect'); };
       ws.onerror   = function() { setStatus('WebSocket error'); };
       ws.onmessage = function(evt) {
         if (evt.data.startsWith('Echo')) return;
+        if (evt.data === 'hostpinbad') { pinRejected(); return; }
         var g; try { g = JSON.parse(evt.data); } catch(e) { return; }
         // Live drawing traffic is not a game state - paint it and stop here,
         // otherwise every stroke would rebuild the whole screen.
