@@ -80,8 +80,8 @@
 
     /* ── Content ── */
     #content {
-      flex: 1; padding: 18px 22px; display: flex; flex-direction: column;
-      gap: 14px; overflow-y: auto; min-width: 0; min-height: 0;
+      flex: 1; padding: 12px 18px; display: flex; flex-direction: column;
+      gap: 10px; overflow-y: auto; min-width: 0; min-height: 0;
     }
 
     /* ── Phase heading ── */
@@ -93,9 +93,9 @@
     /* ── Question box ── */
     .question-box {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 16px 20px;
+      border-radius: 10px; padding: 12px 18px;
     }
-    .question-text { font-size: 1.45rem; line-height: 1.5; }
+    .question-text { font-size: 1.3rem; line-height: 1.35; }
     .question-meta {
       display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;
     }
@@ -216,9 +216,10 @@
     .waiting-label { font-size: 0.75rem; color: var(--orange); font-weight: 700; margin-top: 2px; }
 
     /* ── Answer grid (lieselection) ── */
-    .answer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-    .answer-card { background: #21262d; border: 2px solid var(--border); border-radius: 10px; padding: 14px 18px; }
-    .card-num   { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 5px; }
+    /* 3 across + compact cards so 6-9 answers fit on a 1080p TV without scrolling. */
+    .answer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .answer-card { background: #21262d; border: 2px solid var(--border); border-radius: 10px; padding: 9px 14px; }
+    .card-num   { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 2px; }
     .card-label { font-size: 1.1rem; font-weight: 700; }
     .vote-bar-wrap {
       margin-top: 10px; background: var(--border); border-radius: 4px;
@@ -233,13 +234,13 @@
     /* ── Reveal grid (scoring) ── */
     .reveal-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
       align-content: start;
     }
     .reveal-card {
-      border-radius: 10px; padding: 14px 16px;
-      display: flex; flex-direction: column; gap: 8px;
+      border-radius: 10px; padding: 9px 12px;
+      display: flex; flex-direction: column; gap: 4px;
       border: 2px solid var(--border); background: #21262d;
     }
     .reveal-card.truth {
