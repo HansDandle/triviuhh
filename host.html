@@ -470,7 +470,29 @@
       else if (g.state === 'drawing')      renderDrawing(g);
       else if (g.state === 'drawreveal')   renderDrawReveal(g);
       else if (g.state === 'finalscoring') renderFinalScoring(g);
+
+      // Shrink to fit instead of scrolling: a projector can't be scrolled, and
+      // 20 players on a 720p projector overflow at full size. The drawing
+      // canvas sizes itself, so pictionary phases are left alone.
+      var drawing = g.state === 'drawing' || g.state === 'drawreveal';
+      fitToBox(document.getElementById('content'), drawing);
+      fitToBox(document.getElementById('sidebar'), false);
     }
+
+    function fitToBox(el, skip) {
+      if (!el) return;
+      el.style.zoom = 1;
+      if (skip) return;
+      var z = 1;
+      while (el.scrollHeight > el.clientHeight + 2 && z > 0.45) {
+        z = Math.round((z - 0.05) * 100) / 100;
+        el.style.zoom = z;
+      }
+    }
+    window.addEventListener('resize', function(){
+      fitToBox(document.getElementById('content'), lastState === 'drawing' || lastState === 'drawreveal');
+      fitToBox(document.getElementById('sidebar'), false);
+    });
 
     // ── Teams ────────────────────────────────────────────────────────────────
 
