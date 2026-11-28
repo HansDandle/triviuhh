@@ -366,7 +366,8 @@ class Game:
         self.mode = 'trivia'            # 'trivia' | 'draw'
 
         self.clients = []
-        self.viewers = []
+        self.viewers = []               # every big screen (host + display)
+        self.hosts = []                 # viewers that passed the PIN: may control the game
         self.players = {}               # ws → Player
         self.disconnected_players = {}  # name → Player
         self.stale_sockets = []         # replaced by a rejoin; closed by ws_handler
@@ -441,6 +442,8 @@ class Game:
             self.clients.remove(client) if client in self.clients else None)
         if client in self.viewers:
             self.viewers.remove(client)
+        if client in self.hosts:
+            self.hosts.remove(client)
         if client in self.players:
             player = self.players.pop(client)
             # Always save mid-game (not just when they have points) so they can rejoin
@@ -1013,7 +1016,7 @@ async def ws_handler(request):
                             or game.can_see_word(game.players[ws]))))
                         update = 'viewers'
 
-                elif command in HOST_ONLY and ws not in game.viewers:
+                elif command in HOST_ONLY and ws not in game.hosts:
                     # Host controls need a socket that passed the PIN check.
                     print(f'Ignored host command {command!r} from non-host')
 
@@ -1022,9 +1025,14 @@ async def ws_handler(request):
                         game.forcestart = True
 
                 elif command == 'view':
-                    if HOST_PIN and parameter != HOST_PIN:
-                        await ws.send_str('hostpinbad')
-                        continue
+                    # 'view:display' = read-only projector screen, no PIN.
+                    # Anything else is a host login, checked against HOST_PIN.
+                    if parameter != 'display':
+                        if HOST_PIN and parameter != HOST_PIN:
+                            await ws.send_str('hostpinbad')
+                            continue
+                        if ws not in game.hosts:
+                            game.hosts.append(ws)
                     if ws not in game.viewers:
                         game.viewers.append(ws)
                     update = 'viewers'
@@ -1063,7 +1071,7 @@ async def ws_handler(request):
                     update = 'all'
 
                 elif command == 'setrounds':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         try:
                             n = int(parameter)
                             game.questionsperround = max(1, min(n, len(game.questions)))
@@ -1073,7 +1081,7 @@ async def ws_handler(request):
                             pass
 
                 elif command == 'markcorrect':
-                    if game.state == 'scoring' and ws in game.viewers and game.cur_question:
+                    if game.state == 'scoring' and ws in game.hosts and game.cur_question:
                         lie_text = unidecode_allcaps_shorten32(parameter)
                         q = game.cur_question
                         if lie_text not in q.marked_correct:
@@ -1092,7 +1100,7 @@ async def ws_handler(request):
                             update = 'all'
 
                 elif command == 'setmode':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         if parameter in ('trivia', 'draw'):
                             game.mode = parameter
                             if parameter == 'draw' and not game.draw_words:
@@ -1101,7 +1109,7 @@ async def ws_handler(request):
                             update = 'all'
 
                 elif command == 'setteams':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         if parameter == 'on':
                             game.teams_enabled = True
                             if not game.teams_playable():
@@ -1123,7 +1131,7 @@ async def ws_handler(request):
                         pass
 
                 elif command == 'setdrawtime':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         try:
                             game.drawtime = max(15, min(300, int(parameter)))
                             print(f'Draw time set to {game.drawtime}s')
@@ -1132,7 +1140,7 @@ async def ws_handler(request):
                             pass
 
                 elif command == 'setrevealtime':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         try:
                             game.drawrevealtime = max(3, min(60, int(parameter)))
                             print(f'Reveal time set to {game.drawrevealtime}s')
@@ -1141,7 +1149,7 @@ async def ws_handler(request):
                             pass
 
                 elif command == 'setdifficulty':
-                    if game.state == 'pregame' and ws in game.viewers:
+                    if game.state == 'pregame' and ws in game.hosts:
                         if parameter in DRAW_WORDS:
                             game.draw_difficulty = parameter
                             game.load_draw_words()
@@ -1166,7 +1174,7 @@ async def ws_handler(request):
                     # nobody scoring.
                     knows_word = (ws in game.players
                                   and game.can_see_word(game.players[ws]))
-                    is_host = ws in game.viewers
+                    is_host = ws in game.hosts
                     allowed = knows_word or (is_host and parameter == 'NONE')
                     if allowed and game.award_draw(parameter):
                         update = 'all'
@@ -1318,6 +1326,9 @@ async def main():
     app = web.Application(middlewares=[frame_options_middleware])
     app.router.add_get('/ws',               ws_handler)
     app.router.add_get('/websocket_ip.js',  serve_ws_ip)
+    # Read-only big screen for a projector (host.html in display mode).
+    app.router.add_get('/display',          lambda r: web.FileResponse(
+        'host.html', headers={'Cache-Control': 'no-cache'}))
     app.router.add_get('/',                 lambda r: web.FileResponse(
         'index.html', headers={'Cache-Control': 'no-cache'}))
     app.router.add_get('/{path:.+}',        static_handler)

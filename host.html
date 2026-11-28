@@ -327,6 +327,10 @@
     #pin-input:focus { border-color: var(--blue); }
     #pin-error       { color: var(--red); font-size: 0.9rem; min-height: 1.2rem; }
     .btn-pin         { background: var(--blue); color: #fff; font-size: 1.1rem; padding: 12px 40px; }
+    /* ── Display mode (/display): read-only projector screen ── */
+    body.display-mode #pin-overlay,
+    body.display-mode #footer,
+    body.display-mode #content button { display: none !important; }
   </style>
 </head>
 <body>
@@ -336,8 +340,8 @@
     <img src="/img/logo.jpg" alt="Triviuhh" style="max-width:260px;width:70%;">
     <h2>Host Login</h2>
     <p>Enter the host PIN to continue</p>
-    <input id="pin-input" type="password" inputmode="numeric" maxlength="4"
-           placeholder="_ _ _ _" onkeydown="if(event.key==='Enter') checkPin()" />
+    <input id="pin-input" type="password" inputmode="numeric" maxlength="12"
+           placeholder="PIN" onkeydown="if(event.key==='Enter') checkPin()" />
     <div id="pin-error"></div>
     <button class="btn btn-pin" onclick="checkPin()">Enter</button>
   </div>
@@ -384,6 +388,16 @@
       if (!hostPin) return;
       document.getElementById('pin-overlay').style.display = 'none';
       if (ws) { try { ws.close(); } catch(e) {} }
+      init();
+    }
+
+    // /display (or ?display): same screen, no PIN, no controls - for a
+    // projector or a second TV. The server gives it no host rights.
+    var DISPLAY_MODE = location.pathname.replace(/\/$/, '') === '/display' ||
+                       /[?&]display\b/.test(location.search);
+    if (DISPLAY_MODE) {
+      document.body.classList.add('display-mode');
+      hostPin = 'display';
       init();
     }
 
