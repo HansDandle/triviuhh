@@ -76,6 +76,18 @@ html, body {
   font-family: var(--font) !important;
 }
 
+/* ---- Avatar picker (join screen) ---- */
+.av-label { margin: 14px 0 6px; font-size: .85rem; color: var(--muted); font-weight: 700; }
+.av-grid  { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px;
+            margin-bottom: 12px; max-width: 100%; }
+#logindiv .av-pick {
+  all: unset; box-sizing: border-box; min-width: 0; text-align: center; cursor: pointer;
+  font-size: 1.6rem; line-height: 1; padding: 7px 0; border-radius: 10px;
+  background: #232342; border: 2px solid transparent; opacity: .55;
+}
+#logindiv .av-pick.on { border-color: #fff; background: var(--accent); opacity: 1;
+                        transform: scale(1.08); }
+
 /* ---- Answer picker (vote phase): two columns ---- */
 .lie-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .lie-pick {
@@ -422,6 +434,9 @@ function init(){
 	if (savedName) {
 		$("#loginname").val(savedName);
 	}
+	try { myAvatar = localStorage.getItem('triviuhh_avatar') || ''; } catch(e) {}
+	if (AVATARS.indexOf(myAvatar) < 0) myAvatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+	renderAvatarPicker();
 
 	connect();
 
@@ -445,6 +460,7 @@ function connect() {
 		// Re-authenticate if we had a name
 		if (loginname) {
 			connection.send('loginname:' + loginname);
+			if (myAvatar) connection.send('avatar:' + myAvatar);
 			console.log('Re-sent loginname after reconnect:', loginname);
 		}
 		flushSendQueue();
@@ -755,15 +771,45 @@ function tryReconnect() {
 	}
 }
 
+// Avatar picker on the join screen. Must match AVATARS in triviuhh.py
+// (the server ignores anything else).
+var AVATARS = [
+	'🦊','🐸','🦖','🐙','🦄','🐼','🐯','🦁','🐵','🐧','🦉','🐢',
+	'🦀','🐝','🦋','🐳','🦈','🐌','🦥','🦔','🐶','🐱','🐷','🐮',
+	'🍕','🌮','🍩','🍔','🌶️','🥑','🍉','🧀',
+	'👽','🤖','👻','🤠','🧙','🧛','🥷','🦸',
+	'🎸','🎲','🚀','⚡','🔥','🌵','🍀','💎'
+];
+var myAvatar = '';
+
+function renderAvatarPicker(){
+	var box = document.getElementById('avatarpicker');
+	if (!box) return;
+	box.innerHTML = AVATARS.map(function(a){
+		// data-role="none" keeps jQuery Mobile from restyling these buttons.
+		return '<button type="button" data-role="none" class="av-pick' + (a === myAvatar ? ' on' : '') +
+			'" data-av="' + a + '" onclick="pickAvatar(this.dataset.av)">' + a + '</button>';
+	}).join('');
+}
+
+function pickAvatar(a){
+	if (AVATARS.indexOf(a) < 0) return;
+	myAvatar = a;
+	try { localStorage.setItem('triviuhh_avatar', a); } catch(e) {}
+	renderAvatarPicker();
+	if (loginname) safeSend('avatar:' + a);
+}
+
 function login(){
 	loginname = $("#loginname").val();
 	loginname = loginname.trim();
 	localStorage.setItem('triviuhh_name', loginname); // persist for auto-rejoin
 	safeSend("loginname:"+loginname);
+	if (myAvatar) safeSend("avatar:" + myAvatar);
 	console.log("Logged in as:" + loginname);
 	document.getElementById('pageheader').firstElementChild.innerHTML= loginname +" @ "+gameaddress;
 
-	document.getElementById("logindiv").innerHTML = loginname + " ready";
+	document.getElementById("logindiv").innerHTML = (myAvatar ? myAvatar + ' ' : '') + escapeHTML(loginname) + " ready";
 	if (viewer) {
 		$("#logindiv").append('<br><a data-role="button" id="forcestart" onclick="forcestart()" data-inline="true">Force start game</a><br>\n').trigger('create');
 	}
@@ -1425,6 +1471,8 @@ function updateTimerDisplay() {
 		<div data-role="fieldcontain" id ="loginfieldcontain">
 			<label for="loginname">My name is</label>
 			<input type="text" id="loginname" value="" placeholder="Your name" />
+			<div class="av-label">Pick your avatar</div>
+			<div id="avatarpicker" class="av-grid"></div>
 			<a data-role="button" id="loginbtn" onclick="login()" data-inline="true">Play!</a>
 		</div>
 		<div data-role="fieldcontain">

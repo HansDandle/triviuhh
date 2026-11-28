@@ -279,6 +279,16 @@ HOST_ONLY = {
     'advancestate',
 }
 
+# Avatars players can pick on the join screen. Emoji only (no uploads: nothing
+# to moderate on a projector). The server only accepts entries from this list.
+AVATARS = [
+    '🦊', '🐸', '🦖', '🐙', '🦄', '🐼', '🐯', '🦁', '🐵', '🐧', '🦉', '🐢',
+    '🦀', '🐝', '🦋', '🐳', '🦈', '🐌', '🦥', '🦔', '🐶', '🐱', '🐷', '🐮',
+    '🍕', '🌮', '🍩', '🍔', '🌶️', '🥑', '🍉', '🧀',
+    '👽', '🤖', '👻', '🤠', '🧙', '🧛', '🥷', '🦸',
+    '🎸', '🎲', '🚀', '⚡', '🔥', '🌵', '🍀', '💎',
+]
+
 TEAM_NAMES  = ['Red', 'Blue']
 TEAM_COLORS = ['#f85149', '#58a6ff']
 
@@ -333,6 +343,7 @@ class Player:
         self.likecount = 0
         self.drawpoints = 0   # points from the pictionary mode
         self.team = None      # None = no team, else index into TEAM_NAMES
+        self.avatar = ''      # one of AVATARS ('' = none picked)
 
     @property
     def score(self):
@@ -353,7 +364,7 @@ class Player:
         return {'name': self.name, 'score': self.score,
                 'correct': self.correct, 'fooled': self.fooled,
                 'likecount': self.likecount, 'drawpoints': self.drawpoints,
-                'team': self.team}
+                'team': self.team, 'avatar': self.avatar}
 
 
 # ── Game ──────────────────────────────────────────────────────────────────────
@@ -1036,6 +1047,11 @@ async def ws_handler(request):
                     if ws not in game.viewers:
                         game.viewers.append(ws)
                     update = 'viewers'
+
+                elif command == 'avatar':
+                    if ws in game.players and parameter in AVATARS:
+                        game.players[ws].avatar = parameter
+                        update = 'all'
 
                 elif command == 'lie':
                     if game.state == 'lietome' and ws in game.players:

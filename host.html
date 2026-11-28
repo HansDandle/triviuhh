@@ -460,6 +460,8 @@
       }
       lastState = g.state;
 
+      avatarOf = {};
+      g.players.forEach(function(p){ avatarOf[p.name] = p.avatar || ''; });
       renderPlayers(g);
       renderTeamBoard(g);
 
@@ -827,7 +829,7 @@
         var isDone = p.lie != null;
         return '<div class="submit-card ' + (isDone ? 'done' : '') + '">' +
           '<span>' + (isDone ? '✅' : '⏳') + '</span>' +
-          '<span class="p-submit-name">' + esc(p.name) + '</span>' +
+          '<span class="p-submit-name">' + esc(withAv(p.name)) + '</span>' +
           '</div>';
       }).join('');
       var waitMsg = waiting.length && done > 0
@@ -874,8 +876,8 @@
       var cards  = lies.concat([g.answer]).map(function(ans) {
         var isTruth = ans === g.answer;
         var lier    = findLier(g, ans);
-        var fooled  = g.players.filter(function(p){ return p.choice === ans && !isTruth; }).map(function(p){ return p.name; });
-        var guessed = g.players.filter(function(p){ return p.choice === ans &&  isTruth; }).map(function(p){ return p.name; });
+        var fooled  = g.players.filter(function(p){ return p.choice === ans && !isTruth; }).map(function(p){ return withAv(p.name); });
+        var guessed = g.players.filter(function(p){ return p.choice === ans &&  isTruth; }).map(function(p){ return withAv(p.name); });
         var isBest = !isTruth && mostFooled > 0 && fooled.length === mostFooled;
         var cls   = isTruth ? 'truth' : (isBest ? 'lie best-lie' : 'lie');
         var badge = isTruth ? '✅ The Truth' : (isBest ? '🏆 Best Lie' : '❌ Lie');
@@ -993,7 +995,7 @@
         if (g.teams_enabled && p.team != null) {
           li.style.borderLeft = '3px solid ' + g.team_colors[p.team];
         }
-        li.innerHTML = dot + '<span class="p-name">' + esc(p.name) + '</span>' +
+        li.innerHTML = dot + '<span class="p-name">' + esc(withAv(p.name)) + '</span>' +
           delta +
           '<span class="p-score">' + p.score + 'pt</span>' +
           '<span class="p-status">' + icon + '</span>';
@@ -1018,10 +1020,14 @@
       return Object.keys(set).sort();
     }
 
+    // Player name with their avatar in front (avatars are picked on the phone).
+    var avatarOf = {};
+    function withAv(name) { return (avatarOf[name] ? avatarOf[name] + ' ' : '') + name; }
+
     function findLier(g, lie) {
       if (g.house_lie && g.house_lie === lie) return '🏠 The House';
       var f = g.players.filter(function(p){ return p.lie === lie; });
-      return f.length ? f[0].name : null;
+      return f.length ? withAv(f[0].name) : null;
     }
 
     function setStatus(msg) { document.getElementById('status-text').textContent = msg; }
