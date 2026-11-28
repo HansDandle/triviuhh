@@ -792,21 +792,14 @@
       var total = g.players.length;
       setStatus('Votes in: ' + voted + ' / ' + total);
 
-      // Count votes per answer (host-only view)
-      var voteCounts = {};
-      g.players.forEach(function(p) {
-        if (p.choice) voteCounts[p.choice] = (voteCounts[p.choice] || 0) + 1;
-      });
-
+      // No per-answer vote counts while voting: the TV is visible to the
+      // whole room, so live bars let late voters copy the crowd. Votes are
+      // revealed in the scoring phase.
       var answers = collectAnswers(g);
       var cards = answers.map(function(ans, i) {
-        var votes = voteCounts[ans] || 0;
-        var pct   = total > 0 ? (votes / total) * 100 : 0;
         return '<div class="answer-card">' +
           '<div class="card-num">Option ' + (i+1) + '</div>' +
           '<div class="card-label">' + esc(ans) + '</div>' +
-          '<div class="vote-bar-wrap"><div class="vote-bar" style="width:' + pct + '%"></div></div>' +
-          (votes > 0 ? '<span class="vote-count">' + votes + ' vote' + (votes !== 1 ? 's' : '') + '</span>' : '') +
           '</div>';
       }).join('');
       document.getElementById('content').innerHTML =

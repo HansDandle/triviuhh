@@ -181,6 +181,16 @@ DRAW_WORDS = {
         "RAINBOW", "CLOUD", "MOUNTAIN", "ISLAND", "BEACH", "RIVER", "FIRE",
         "EYE", "HAND", "FOOT", "NOSE", "SMILE", "HEART", "GHOST", "ROBOT",
         "PIRATE", "WIZARD", "CLOWN", "ANGEL", "SANTA", "WITCH", "MERMAID",
+        "TURTLE", "WHALE TAIL", "SNAIL", "WORM", "CRAB CLAW", "DINOSAUR EGG",
+        "KITE", "SANDWICH", "HOT DOG", "COOKIE", "CARROT", "CORN", "GRAPES",
+        "CHERRY", "EGG", "CHEESE", "BREAD", "MILK", "LOLLIPOP", "CUPCAKE",
+        "TOOTHBRUSH", "COMB", "SOCK", "GLOVE", "SCARF", "BACKPACK", "WALLET",
+        "LAMP", "COUCH", "WINDOW", "FENCE", "MAILBOX", "TRASH CAN", "BUCKET",
+        "SHOVEL", "HAMMER", "SCISSORS", "PAINTBRUSH", "CRAYON", "MAGNET",
+        "TRAFFIC LIGHT", "STOP SIGN", "BUS", "TRUCK", "SAILBOAT", "ANCHOR",
+        "FLAG", "TROPHY", "MEDAL", "DICE", "YO-YO", "TEDDY BEAR", "SLIDE",
+        "SWING", "SNOWFLAKE", "LIGHTNING", "PUDDLE", "LEAF", "ACORN",
+        "PUMPKIN", "SKULL", "BONE", "TOOTH", "EAR", "MUSTACHE", "BEARD",
     ],
     'medium': [
         "LIGHTHOUSE", "WINDMILL", "TREEHOUSE", "SKATEBOARD", "HELICOPTER",
@@ -201,6 +211,21 @@ DRAW_WORDS = {
         "MUMMY", "VAMPIRE", "WEREWOLF", "DRAGON", "UNICORN", "DINOSAUR",
         "ASTRONAUT", "SCUBA DIVER", "FIREFIGHTER", "CHEF", "JUDGE", "NINJA",
         "COWBOY", "KNIGHT", "VIKING", "DETECTIVE", "MAGICIAN", "LIFEGUARD",
+        "BUNK BED", "HAMMOCK", "WHEELBARROW", "SCOOTER", "MOTORCYCLE",
+        "GARBAGE TRUCK", "SCHOOL BUS", "SPACESHIP", "UFO", "SATELLITE",
+        "GOLF", "BOWLING", "FISHING", "SURFING", "SKIING", "JUGGLING",
+        "SKYDIVING", "ARM WRESTLING", "LIMBO", "PIGGYBACK RIDE", "CARTWHEEL",
+        "LEMONADE STAND", "GARAGE SALE", "CAR WASH", "DRIVE-THRU",
+        "VENDING MACHINE", "ESCALATOR", "ELEVATOR", "REVOLVING DOOR",
+        "PARACHUTE", "CATAPULT", "TREASURE MAP", "MESSAGE IN A BOTTLE",
+        "GINGERBREAD MAN", "BIRDHOUSE", "DOGHOUSE", "FISHBOWL", "HAMSTER WHEEL",
+        "BUBBLE BATH", "SHOWER", "SUNBURN", "SUNGLASSES", "FLIP FLOPS",
+        "RUBBER DUCK", "PAPER AIRPLANE", "SPINNING TOP", "JACK IN THE BOX",
+        "CHESS", "JIGSAW PUZZLE", "BASKETBALL HOOP", "BOXING GLOVES",
+        "PLATYPUS", "ARMADILLO", "SKUNK", "RACCOON", "MOOSE", "BAT",
+        "SCORPION", "STARFISH", "POLAR BEAR", "PANDA", "KOALA", "CAMEL",
+        "ZOMBIE", "GENIE", "FAIRY", "TOOTH FAIRY", "EASTER BUNNY", "CUPID",
+        "MAIL CARRIER", "PLUMBER", "SURGEON", "BALLERINA", "CHEERLEADER",
     ],
     'hard': [
         "AWKWARD SILENCE", "DEJA VU", "MIDLIFE CRISIS", "WRITERS BLOCK",
@@ -223,6 +248,23 @@ DRAW_WORDS = {
         "PIECE OF CAKE", "UNDER THE WEATHER", "BITE THE BULLET",
         "LET THE CAT OUT OF THE BAG", "BARKING UP THE WRONG TREE",
         "BURNING THE MIDNIGHT OIL", "KILLING TWO BIRDS WITH ONE STONE",
+        "HOMESICK", "NOSTALGIA", "JEALOUSY", "PROCRASTINATION", "INSOMNIA",
+        "HANGOVER", "MONDAY MORNING", "FRIDAY NIGHT", "SNOOZE BUTTON",
+        "FIRST DAY OF SCHOOL", "JOB INTERVIEW", "PERFORMANCE REVIEW",
+        "OFFICE PARTY", "VIDEO CALL", "YOU'RE ON MUTE", "REPLY ALL",
+        "PASSWORD RESET", "SOFTWARE UPDATE", "BUFFERING", "CAPTCHA",
+        "FOMO", "GHOSTING", "HUMBLEBRAG", "INFLUENCER", "UNBOXING VIDEO",
+        "FOOD DELIVERY", "SELF CHECKOUT", "LOST LUGGAGE", "MIDDLE SEAT",
+        "ROAD RAGE", "FLAT TIRE", "SPEEDING TICKET", "CHECK ENGINE LIGHT",
+        "DAYLIGHT SAVING TIME", "LEAP YEAR", "BLUE MOON", "SOLAR ECLIPSE",
+        "BLACK HOLE", "BIG BANG", "SUPPLY AND DEMAND", "DEMOCRACY",
+        "WIN WIN", "DOUBLE TROUBLE", "SECOND OPINION", "PEER PRESSURE",
+        "BEGINNERS LUCK", "SORE LOSER", "POKER FACE", "WHITE LIE",
+        "HOLD YOUR HORSES", "ONCE IN A BLUE MOON", "HIT THE SACK",
+        "BREAK A LEG", "CRY OVER SPILLED MILK", "CURIOSITY KILLED THE CAT",
+        "WHEN PIGS FLY", "THE BALL IS IN YOUR COURT", "ON THIN ICE",
+        "HEAD IN THE CLOUDS", "SPILL THE TEA", "JUMP THE GUN",
+        "BEAT AROUND THE BUSH", "CUT CORNERS", "GO BACK TO THE DRAWING BOARD",
     ],
 }
 
@@ -316,6 +358,7 @@ class Game:
         self.viewers = []
         self.players = {}               # ws → Player
         self.disconnected_players = {}  # name → Player
+        self.stale_sockets = []         # replaced by a rejoin; closed by ws_handler
 
         self.questions = []
         self.cur_question = None
@@ -358,9 +401,18 @@ class Game:
         name = name.strip()[:32]
         if not name:
             return False
-        if name in [p.name for p in self.players.values()]:
-            print(f'Duplicate login attempt: {name}')
-            return False
+        # Same name already connected: almost always the same phone after a
+        # refresh, whose old socket the server hasn't noticed is dead yet
+        # (heartbeat is 2 min). Hand the existing player over to the new
+        # socket instead of silently rejecting the rejoin.
+        for old_ws, p in list(self.players.items()):
+            if p.name == name and old_ws is not client:
+                self.players[client] = self.players.pop(old_ws)
+                if old_ws in self.clients:
+                    self.clients.remove(old_ws)
+                self.stale_sockets.append(old_ws)
+                print(f'{name} took over their old connection')
+                return True
         if name in self.disconnected_players:
             self.players[client] = self.disconnected_players.pop(name)
             print(f'{name} reconnected')
@@ -937,10 +989,17 @@ async def ws_handler(request):
 
                 if command == 'loginname':
                     if game.add_player(ws, parameter):
+                        while game.stale_sockets:
+                            try:
+                                await game.stale_sockets.pop().close()
+                            except Exception:
+                                pass
                         # Push state to the new player directly so they don't
                         # have to wait for the next broadcast event
-                        await ws.send_str(json.dumps(
-                            game.get_gamestate(show_word=game.state != 'drawing')))
+                        # (a drawer or referee rejoining mid-round gets the word back)
+                        await ws.send_str(json.dumps(game.get_gamestate(
+                            show_word=game.state != 'drawing'
+                            or game.can_see_word(game.players[ws]))))
                         update = 'viewers'
 
                 elif command == 'forcestart':

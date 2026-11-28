@@ -220,7 +220,9 @@ a[data-role="button"][href="/host.html"] {
   }
   #drawtop   { grid-column: 2; grid-row: 1; align-self: start; }
   #drawtools { grid-column: 2; grid-row: 2; }
-  #drawaward { grid-column: 2; grid-row: 3; align-self: end; }
+  /* Scrolls, so every name stays reachable with a big group (was clipped). */
+  #drawaward { grid-column: 2; grid-row: 3; align-self: end;
+               min-height: 0; max-height: 100%; overflow-y: auto; }
   .draw-sub       { font-size: .64rem; margin-bottom: 1px; }
   .draw-word-big  { font-size: 1.1rem; margin: 0; line-height: 1.15; }
   .shout-box      { padding: 0; }
@@ -1212,8 +1214,7 @@ function renderDrawAward(g){
 		title = 'Someone shouted it? Tap who:';
 		btns = g.players.filter(function(p){ return p.name !== g.drawer; })
 			.map(function(p){
-				return '<button class="award-b name" onclick="awardDraw(\'' +
-					escapeHTML(p.name) + '\')">' + escapeHTML(p.name) + ' got it</button>';
+				return '<button class="award-b name" data-name="' + escapeHTML(p.name) + '" onclick="awardDraw(this.dataset.name)">' + escapeHTML(p.name) + ' got it</button>';
 			}).join('');
 	}
 	box.innerHTML = '<div class="award-wrap">' +
