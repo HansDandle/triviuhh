@@ -238,6 +238,12 @@
       gap: 8px;
       align-content: start;
     }
+    .reveal-card.best-lie {
+      background: #2d2200; border-color: var(--yellow);
+      box-shadow: 0 0 18px rgba(210,153,34,0.3);
+    }
+    .best-lie .reveal-badge  { background: var(--yellow); color: #0d1117; }
+    .best-lie .reveal-answer { color: var(--yellow); }
     .reveal-top  { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .reveal-top .btn-accept { margin-top: 0; padding: 2px 8px; font-size: 0.65rem; }
     .reveal-line { font-size: 0.8rem; line-height: 1.35; color: var(--muted); }
@@ -820,13 +826,17 @@
 
       // Lies first (alphabetical), truth last — builds suspense
       var lies   = collectAnswers(g).filter(function(a){ return a !== g.answer; });
+      // Best lie = most players fooled (ties all win; nobody fooled = no award).
+      var foolCount = function(a){ return g.players.filter(function(p){ return p.choice === a; }).length; };
+      var mostFooled = lies.reduce(function(m, a){ return Math.max(m, foolCount(a)); }, 0);
       var cards  = lies.concat([g.answer]).map(function(ans) {
         var isTruth = ans === g.answer;
         var lier    = findLier(g, ans);
         var fooled  = g.players.filter(function(p){ return p.choice === ans && !isTruth; }).map(function(p){ return p.name; });
         var guessed = g.players.filter(function(p){ return p.choice === ans &&  isTruth; }).map(function(p){ return p.name; });
-        var cls   = isTruth ? 'truth' : 'lie';
-        var badge = isTruth ? '✅ The Truth' : '❌ Lie';
+        var isBest = !isTruth && mostFooled > 0 && fooled.length === mostFooled;
+        var cls   = isTruth ? 'truth' : (isBest ? 'lie best-lie' : 'lie');
+        var badge = isTruth ? '✅ The Truth' : (isBest ? '🏆 Best Lie' : '❌ Lie');
         // Compact: badge row (+ accept button), answer, one detail line.
         var html  = '<div class="reveal-card ' + cls + '">';
         html += '<div class="reveal-top"><span class="reveal-badge">' + badge + '</span>';
