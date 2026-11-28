@@ -1260,7 +1260,11 @@ async def static_handler(request):
         raise web.HTTPForbidden()
     if not os.path.isfile(target):
         raise web.HTTPNotFound()
-    return web.FileResponse(target)
+    resp = web.FileResponse(target)
+    if target.endswith(('.html', '.js', '.css')):
+        # Browsers (Fire TV Silk especially) kept stale pages after updates.
+        resp.headers['Cache-Control'] = 'no-cache'
+    return resp
 
 
 # ── Entry point ───────────────────────────────────────────────────────────────
@@ -1296,7 +1300,8 @@ async def main():
     app = web.Application(middlewares=[frame_options_middleware])
     app.router.add_get('/ws',               ws_handler)
     app.router.add_get('/websocket_ip.js',  serve_ws_ip)
-    app.router.add_get('/',                 lambda r: web.FileResponse('index.html'))
+    app.router.add_get('/',                 lambda r: web.FileResponse(
+        'index.html', headers={'Cache-Control': 'no-cache'}))
     app.router.add_get('/{path:.+}',        static_handler)
 
     # Start game tick
